@@ -1,9 +1,11 @@
-﻿mod config;
+﻿mod bots_ssh;
+mod config;
 mod gpu_amd;
 mod hermes_manager;
 mod sysmon;
 mod window;
 
+use bots_ssh::VpsSnapshot;
 use chrono::Local;
 use hermes_manager::{DisplayChatMsg, HermesManager};
 use slint::{
@@ -17,16 +19,35 @@ use std::time::Duration;
 
 slint::include_modules!();
 
-fn build_bot_items(hermes_status: &str, hermes_last: &str, hermes_next: &str) -> Vec<BotItem> {
+#[derive(Clone)]
+struct SharedBotUiState {
+    hermes_status: String,
+    hermes_last: String,
+    hermes_next: String,
+    vps: VpsSnapshot,
+}
+
+impl Default for SharedBotUiState {
+    fn default() -> Self {
+        Self {
+            hermes_status: "SLEEPING".to_string(),
+            hermes_last: "Idle".to_string(),
+            hermes_next: "Auto-wake on chat".to_string(),
+            vps: VpsSnapshot::default(),
+        }
+    }
+}
+
+fn build_bot_items(state: &SharedBotUiState) -> Vec<BotItem> {
     vec![
         BotItem {
             id: "developer".into(),
             name: "Developer".into(),
             room: "Coding Lab".into(),
             role: "Local Hermes Agent".into(),
-            status: hermes_status.into(),
-            last_run: hermes_last.into(),
-            next_run: hermes_next.into(),
+            status: state.hermes_status.clone().into(),
+            last_run: state.hermes_last.clone().into(),
+            next_run: state.hermes_next.clone().into(),
             accent: Color::from_rgb_u8(58, 46, 37),
             is_hermes: true,
         },
@@ -35,9 +56,9 @@ fn build_bot_items(hermes_status: &str, hermes_last: &str, hermes_next: &str) ->
             name: "Hermes".into(),
             room: "Server Room".into(),
             role: "Orchestrator Agent".into(),
-            status: hermes_status.into(),
-            last_run: hermes_last.into(),
-            next_run: hermes_next.into(),
+            status: state.hermes_status.clone().into(),
+            last_run: state.hermes_last.clone().into(),
+            next_run: state.hermes_next.clone().into(),
             accent: Color::from_rgb_u8(74, 124, 155),
             is_hermes: true,
         },
@@ -46,9 +67,9 @@ fn build_bot_items(hermes_status: &str, hermes_last: &str, hermes_next: &str) ->
             name: "Artist".into(),
             room: "Cozy Cafe Breakroom".into(),
             role: "Creative Agent".into(),
-            status: hermes_status.into(),
-            last_run: hermes_last.into(),
-            next_run: hermes_next.into(),
+            status: state.hermes_status.clone().into(),
+            last_run: state.hermes_last.clone().into(),
+            next_run: state.hermes_next.clone().into(),
             accent: Color::from_rgb_u8(229, 152, 179),
             is_hermes: true,
         },
@@ -57,9 +78,9 @@ fn build_bot_items(hermes_status: &str, hermes_last: &str, hermes_next: &str) ->
             name: "TrackerPro".into(),
             room: "Price Tracking Desk".into(),
             role: "Oracle VPS Bot".into(),
-            status: "IDLE".into(),
-            last_run: "Waiting for 3B".into(),
-            next_run: "Every 30s".into(),
+            status: state.vps.trackerpro.status.clone().into(),
+            last_run: state.vps.trackerpro.last_run.clone().into(),
+            next_run: state.vps.trackerpro.next_run.clone().into(),
             accent: Color::from_rgb_u8(217, 91, 91),
             is_hermes: false,
         },
@@ -68,9 +89,9 @@ fn build_bot_items(hermes_status: &str, hermes_last: &str, hermes_next: &str) ->
             name: "Kalshi v2".into(),
             room: "Weather Observatory".into(),
             role: "Oracle VPS Bot".into(),
-            status: "IDLE".into(),
-            last_run: "Waiting for 3B".into(),
-            next_run: "Every 30s".into(),
+            status: state.vps.kalshi.status.clone().into(),
+            last_run: state.vps.kalshi.last_run.clone().into(),
+            next_run: state.vps.kalshi.next_run.clone().into(),
             accent: Color::from_rgb_u8(127, 163, 132),
             is_hermes: false,
         },
@@ -117,6 +138,7 @@ fn main() {
         )
     };
 
+    let shared_bots = Arc::new(Mutex::new(SharedBotUiState::default()));
     let ui = MainWindow::new().expect("Failed to initialize Slint MainWindow");
 
     // Apply initial theme, pin_awake, and startup state
@@ -150,11 +172,11 @@ fn main() {
     apply_top_monitor(&ui);
 
     // Seed initial HQ bots + chat view
-    ui.set_bots(ModelRc::from(Rc::new(VecModel::from(build_bot_items(
-        "SLEEPING",
-        "Idle",
-        "Auto-wake on chat",
-    )))));
+    {
+        let st = shared_bots.lock().unwrap().clone();
+        ui.set_bots(ModelRc::from(Rc::new(VecModel::from(build_bot_items(&st)))));
+        ui.set_vps_status(SharedString::from(st.vps.connection_note));
+    }
     ui.set_chat_messages(to_slint_chat(
         hermes.get_display_history("developer", "Developer"),
     ));
@@ -232,6 +254,38 @@ fn main() {
         });
     }
 
+    // On-demand Oracle VPS poll button (re-reads data/config.toml so edits apply live)
+    {
+        let ui_weak = ui.as_weak();
+        let cfg_path = config_path.clone();
+        let bots_state = shared_bots.clone();
+        ui.on_poll_vps_now(move || {
+            if let Some(u) = ui_weak.upgrade() {
+                u.set_vps_status(SharedString::from("Oracle VPS: polling..."));
+            }
+            let weak = ui_weak.clone();
+            let path = cfg_path.clone();
+            let state_ref = bots_state.clone();
+            std::thread::spawn(move || {
+                let live_cfg = config::load_or_create_config(&path);
+                let snap = bots_ssh::poll_vps(&live_cfg.vps);
+                let updated = {
+                    let mut st = state_ref.lock().unwrap();
+                    st.vps = snap;
+                    st.clone()
+                };
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(u) = weak.upgrade() {
+                        u.set_vps_status(SharedString::from(updated.vps.connection_note.clone()));
+                        u.set_bots(ModelRc::from(Rc::new(VecModel::from(build_bot_items(
+                            &updated,
+                        )))));
+                    }
+                });
+            });
+        });
+    }
+
     {
         let ui_weak = ui.as_weak();
         let sel_ref = selected_bot_idx.clone();
@@ -300,6 +354,7 @@ fn main() {
     {
         let ui_weak = ui.as_weak();
         let h = hermes.clone();
+        let bots_state = shared_bots.clone();
         std::thread::spawn(move || {
             let mut last_header = String::new();
             let mut last_dock = (String::new(), String::new(), String::new());
@@ -315,6 +370,14 @@ fn main() {
                 last_header = header.clone();
                 last_dock = (badge.clone(), last_run.clone(), next_run.clone());
 
+                let updated = {
+                    let mut st = bots_state.lock().unwrap();
+                    st.hermes_status = badge;
+                    st.hermes_last = last_run;
+                    st.hermes_next = next_run;
+                    st.clone()
+                };
+
                 let weak = ui_weak.clone();
                 let _ = slint::invoke_from_event_loop(move || {
                     let Some(u) = weak.upgrade() else { return; };
@@ -323,10 +386,48 @@ fn main() {
                     }
                     if dock_changed {
                         u.set_bots(ModelRc::from(Rc::new(VecModel::from(build_bot_items(
-                            &badge, &last_run, &next_run,
+                            &updated,
                         )))));
                     }
                 });
+            }
+        });
+    }
+
+    // Background Oracle VPS Poller (every 30s, strictly read-only)
+    {
+        let ui_weak = ui.as_weak();
+        let cfg_path = config_path.clone();
+        let bots_state = shared_bots.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(2));
+            loop {
+                let live_cfg = config::load_or_create_config(&cfg_path);
+                let interval = live_cfg.vps.poll_interval_seconds.max(10);
+                let snap = bots_ssh::poll_vps(&live_cfg.vps);
+
+                let (changed, updated) = {
+                    let mut st = bots_state.lock().unwrap();
+                    let diff = st.vps != snap;
+                    st.vps = snap;
+                    (diff, st.clone())
+                };
+
+                if changed {
+                    let weak = ui_weak.clone();
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(u) = weak.upgrade() {
+                            u.set_vps_status(SharedString::from(
+                                updated.vps.connection_note.clone(),
+                            ));
+                            u.set_bots(ModelRc::from(Rc::new(VecModel::from(build_bot_items(
+                                &updated,
+                            )))));
+                        }
+                    });
+                }
+
+                std::thread::sleep(Duration::from_secs(interval));
             }
         });
     }
@@ -388,7 +489,8 @@ fn main() {
                     let vram_gb_used = snap.gpu.vram_used_mb as f64 / 1024.0;
                     let vram_gb_tot = snap.gpu.vram_total_mb as f64 / 1024.0;
                     u.set_gpu_pill(SharedString::from(format!(
-                        "GPU {:.0}% | {:.1}/{:.0} GB", snap.gpu.gpu_util_pct, vram_gb_used, vram_gb_tot
+                        "GPU {:.0}% | {:.1}/{:.0} GB",
+                        snap.gpu.gpu_util_pct, vram_gb_used, vram_gb_tot
                     )));
 
                     u.set_cpu_detail(SharedString::from(format!("{:.1}%", snap.cpu_pct)));
@@ -398,7 +500,8 @@ fn main() {
                     )));
                     u.set_gpu_name(SharedString::from(snap.gpu.name));
                     u.set_gpu_vram_text(SharedString::from(format!(
-                        "{:.0}% | {} / {} MB", snap.gpu.gpu_util_pct, snap.gpu.vram_used_mb, snap.gpu.vram_total_mb
+                        "{:.0}% | {} / {} MB",
+                        snap.gpu.gpu_util_pct, snap.gpu.vram_used_mb, snap.gpu.vram_total_mb
                     )));
                     u.set_net_detail(SharedString::from(format!(
                         "RX {:.0} KB/s  •  TX {:.0} KB/s",
@@ -424,4 +527,3 @@ fn main() {
     let _ = ui.run();
     hermes.shutdown_on_exit();
 }
-
