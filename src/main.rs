@@ -388,8 +388,7 @@ fn main() {
                     let vram_gb_used = snap.gpu.vram_used_mb as f64 / 1024.0;
                     let vram_gb_tot = snap.gpu.vram_total_mb as f64 / 1024.0;
                     u.set_gpu_pill(SharedString::from(format!(
-                        "VRAM {:.1}/{:.0} GB",
-                        vram_gb_used, vram_gb_tot
+                        "GPU {:.0}% | {:.1}/{:.0} GB", snap.gpu.gpu_util_pct, vram_gb_used, vram_gb_tot
                     )));
 
                     u.set_cpu_detail(SharedString::from(format!("{:.1}%", snap.cpu_pct)));
@@ -399,8 +398,7 @@ fn main() {
                     )));
                     u.set_gpu_name(SharedString::from(snap.gpu.name));
                     u.set_gpu_vram_text(SharedString::from(format!(
-                        "{} / {} MB",
-                        snap.gpu.vram_used_mb, snap.gpu.vram_total_mb
+                        "{:.0}% | {} / {} MB", snap.gpu.gpu_util_pct, snap.gpu.vram_used_mb, snap.gpu.vram_total_mb
                     )));
                     u.set_net_detail(SharedString::from(format!(
                         "RX {:.0} KB/s  •  TX {:.0} KB/s",
@@ -426,3 +424,4 @@ fn main() {
     let _ = ui.run();
     hermes.shutdown_on_exit();
 }
+

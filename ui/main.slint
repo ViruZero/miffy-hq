@@ -758,7 +758,7 @@ export component MainWindow inherits Window {
                 for card in [
                     { title: "CPU Usage", val: root.cpu_detail, sub: "Polling every 1.5s" },
                     { title: "Memory (RAM)", val: root.ram_detail, sub: "System RAM" },
-                    { title: root.gpu_name, val: root.gpu_vram_text, sub: "AMD DXGI Local VRAM" },
+                    { title: root.gpu_name, val: root.gpu_vram_text, sub: "System-wide AMD GPU & VRAM" },
                     { title: "Network I/O", val: root.net_detail, sub: "All active adapters" },
                 ] : Rectangle {
                     horizontal-stretch: 1;
@@ -1020,5 +1020,6 @@ export component MainWindow inherits Window {
         }
     }
 }
+
 
 

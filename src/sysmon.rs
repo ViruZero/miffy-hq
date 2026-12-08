@@ -1,4 +1,4 @@
-﻿use crate::gpu_amd::{query_amd_gpu, GpuMetrics};
+﻿use crate::gpu_amd::{AmdGpuSampler, GpuMetrics};
 use std::collections::VecDeque;
 use sysinfo::{Networks, System};
 
@@ -49,6 +49,7 @@ impl RingHistory {
 pub struct SysMonitor {
     sys: System,
     networks: Networks,
+    gpu: AmdGpuSampler,
     pub cpu_history: RingHistory,
 }
 
@@ -60,6 +61,7 @@ impl SysMonitor {
         Self {
             sys,
             networks,
+            gpu: AmdGpuSampler::new(),
             cpu_history: RingHistory::new(60),
         }
     }
@@ -112,7 +114,7 @@ impl SysMonitor {
             ram_total_gb,
             rx_kbps,
             tx_kbps,
-            gpu: query_amd_gpu(),
+            gpu: self.gpu.sample(),
             top_processes: procs,
         }
     }
