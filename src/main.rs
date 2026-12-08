@@ -1,0 +1,314 @@
+﻿mod config;
+mod gpu_amd;
+mod sysmon;
+mod window;
+
+use chrono::Local;
+use slint::{
+    Color, ComponentHandle, Model, ModelRc, PhysicalPosition, PhysicalSize, SharedString, Timer,
+    TimerMode, VecModel,
+};
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+slint::include_modules!();
+
+fn main() {
+    let data_dir = PathBuf::from("data");
+    let config_path = data_dir.join("config.toml");
+    let db_path = data_dir.join("hq.db");
+
+    let cfg = Arc::new(Mutex::new(config::load_or_create_config(&config_path)));
+    let _ = config::init_database(&db_path);
+
+    let ui = MainWindow::new().expect("Failed to initialize Slint MainWindow");
+
+    // Apply initial theme + startup state
+    {
+        let c = cfg.lock().unwrap();
+        ui.set_auto_theme(c.theme.auto_switch);
+        let night = config::is_night_hour(
+            config::current_local_hour(),
+            c.theme.day_start_hour,
+            c.theme.day_end_hour,
+        );
+        ui.set_is_night(night);
+    }
+    ui.set_start_at_login(window::is_startup_enabled());
+
+    // Auto-snap onto top monitor (smallest Y)
+    let apply_top_monitor = |w: &MainWindow| {
+        if let Some(m) = window::find_top_monitor() {
+            w.window().set_position(PhysicalPosition::new(m.left, m.top));
+            w.window().set_size(PhysicalSize::new(m.width as u32, m.height as u32));
+            w.set_monitor_info(SharedString::from(format!(
+                "Top monitor snapped ({}x{} at {}, {})",
+                m.width, m.height, m.left, m.top
+            )));
+        } else {
+            w.set_monitor_info(SharedString::from("Primary display (default window size)"));
+        }
+    };
+    apply_top_monitor(&ui);
+
+    // Seed the 5 HQ bots
+    let bots_model = Rc::new(VecModel::from(vec![
+        BotItem {
+            id: "developer".into(),
+            name: "Developer".into(),
+            room: "Coding Lab".into(),
+            role: "Local Hermes Agent".into(),
+            status: "SLEEPING".into(),
+            last_run: "Idle".into(),
+            next_run: "Auto-wake on chat".into(),
+            accent: Color::from_rgb_u8(58, 46, 37),
+            is_hermes: true,
+        },
+        BotItem {
+            id: "hermes".into(),
+            name: "Hermes".into(),
+            room: "Server Room".into(),
+            role: "Orchestrator Agent".into(),
+            status: "SLEEPING".into(),
+            last_run: "Idle".into(),
+            next_run: "Auto-wake on chat".into(),
+            accent: Color::from_rgb_u8(74, 124, 155),
+            is_hermes: true,
+        },
+        BotItem {
+            id: "artist".into(),
+            name: "Artist".into(),
+            room: "Cozy Cafe Breakroom".into(),
+            role: "Creative Agent".into(),
+            status: "SLEEPING".into(),
+            last_run: "Idle".into(),
+            next_run: "Auto-wake on chat".into(),
+            accent: Color::from_rgb_u8(229, 152, 179),
+            is_hermes: true,
+        },
+        BotItem {
+            id: "trackerpro".into(),
+            name: "TrackerPro".into(),
+            room: "Price Tracking Desk".into(),
+            role: "Oracle VPS Bot".into(),
+            status: "IDLE".into(),
+            last_run: "Waiting for 3B".into(),
+            next_run: "Every 30s".into(),
+            accent: Color::from_rgb_u8(217, 91, 91),
+            is_hermes: false,
+        },
+        BotItem {
+            id: "kalshi".into(),
+            name: "Kalshi v2".into(),
+            room: "Weather Observatory".into(),
+            role: "Oracle VPS Bot".into(),
+            status: "IDLE".into(),
+            last_run: "Waiting for 3B".into(),
+            next_run: "Every 30s".into(),
+            accent: Color::from_rgb_u8(127, 163, 132),
+            is_hermes: false,
+        },
+    ]));
+    ui.set_bots(ModelRc::from(bots_model.clone()));
+
+    let chat_model = Rc::new(VecModel::from(vec![ChatMsg {
+        sender: "Miffy HQ".into(),
+        text: "Click any bunny and send a message. In Milestone 3A, messaging wakes Hermes automatically and puts it back to sleep after 5 minutes idle.".into(),
+        is_user: false,
+    }]));
+    ui.set_chat_messages(ModelRc::from(chat_model.clone()));
+
+    // Callbacks
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_toggle_theme(move || {
+            if let Some(u) = ui_weak.upgrade() {
+                u.set_is_night(!u.get_is_night());
+            }
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let cfg_ref = cfg.clone();
+        let cfg_path = config_path.clone();
+        ui.on_toggle_auto_theme(move || {
+            if let Some(u) = ui_weak.upgrade() {
+                let next = !u.get_auto_theme();
+                u.set_auto_theme(next);
+                let mut c = cfg_ref.lock().unwrap();
+                c.theme.auto_switch = next;
+                config::save_config(&c, &cfg_path);
+            }
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_toggle_startup(move || {
+            if let Some(u) = ui_weak.upgrade() {
+                let target = !u.get_start_at_login();
+                if window::set_startup_enabled(target).is_ok() {
+                    u.set_start_at_login(target);
+                }
+            }
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_snap_top_monitor(move || {
+            if let Some(u) = ui_weak.upgrade() {
+                apply_top_monitor(&u);
+            }
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let bots_ref = bots_model.clone();
+        ui.on_select_bot(move |idx| {
+            if let Some(u) = ui_weak.upgrade() {
+                if let Some(bot) = bots_ref.row_data(idx as usize) {
+                    u.set_selected_bot_idx(idx);
+                    u.set_selected_bot_name(bot.name);
+                    u.set_selected_bot_room(bot.room);
+                    u.set_drawer_open(true);
+                }
+            }
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
+        let chat_ref = chat_model.clone();
+        ui.on_send_chat(move |msg| {
+            let trimmed = msg.trim();
+            if trimmed.is_empty() {
+                return;
+            }
+            chat_ref.push(ChatMsg {
+                sender: "You".into(),
+                text: SharedString::from(trimmed),
+                is_user: true,
+            });
+            let bot_name = ui_weak
+                .upgrade()
+                .map(|u| u.get_selected_bot_name())
+                .unwrap_or_else(|| SharedString::from("Hermes"));
+            chat_ref.push(ChatMsg {
+                sender: bot_name,
+                text: "Queued for Milestone 3A: this message will wake Hermes automatically and start the 5-minute idle sleep timer.".into(),
+                is_user: false,
+            });
+        });
+    }
+
+    // Shared sort mode for background sysmon thread
+    let sort_by_mem = Arc::new(Mutex::new(false));
+    {
+        let ui_weak = ui.as_weak();
+        let sort_flag = sort_by_mem.clone();
+        ui.on_set_sort_mode(move |mode| {
+            let by_mem = mode.as_str() == "mem";
+            *sort_flag.lock().unwrap() = by_mem;
+            if let Some(u) = ui_weak.upgrade() {
+                u.set_sort_mode(mode);
+            }
+        });
+    }
+
+    // Lightweight 12 FPS UI tick (~83ms) for clock, auto-theme, and gentle bunny bob
+    let anim_timer = Timer::default();
+    let tick_counter = Rc::new(std::cell::Cell::new(0u32));
+    {
+        let ui_weak = ui.as_weak();
+        let cfg_ref = cfg.clone();
+        let ticks = tick_counter.clone();
+        anim_timer.start(TimerMode::Repeated, Duration::from_millis(83), move || {
+            let t = ticks.get().wrapping_add(1);
+            ticks.set(t);
+            let Some(u) = ui_weak.upgrade() else { return; };
+
+            if t % 6 == 0 {
+                u.set_bob_up(!u.get_bob_up());
+            }
+            if t % 12 == 0 {
+                u.set_clock_text(SharedString::from(Local::now().format("%I:%M %p").to_string()));
+                let c = cfg_ref.lock().unwrap();
+                if c.theme.auto_switch {
+                    let night = config::is_night_hour(
+                        config::current_local_hour(),
+                        c.theme.day_start_hour,
+                        c.theme.day_end_hour,
+                    );
+                    if u.get_is_night() != night {
+                        u.set_is_night(night);
+                    }
+                }
+            }
+        });
+    }
+
+    // Background PC Monitor thread (1.5s poll, zero UI blocking)
+    {
+        let ui_weak = ui.as_weak();
+        let sort_flag = sort_by_mem.clone();
+        std::thread::spawn(move || {
+            let mut monitor = sysmon::SysMonitor::new();
+            let interval = 1.5;
+            loop {
+                std::thread::sleep(Duration::from_millis(1500));
+                let by_mem = *sort_flag.lock().unwrap();
+                let snap = monitor.sample(interval, by_mem);
+                let weak = ui_weak.clone();
+
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(u) = weak.upgrade() else { return; };
+                    u.set_cpu_pill(SharedString::from(format!("CPU {:.0}%", snap.cpu_pct)));
+                    u.set_ram_pill(SharedString::from(format!(
+                        "RAM {:.1}/{:.0} GB",
+                        snap.ram_used_gb, snap.ram_total_gb
+                    )));
+                    let vram_gb_used = snap.gpu.vram_used_mb as f64 / 1024.0;
+                    let vram_gb_tot = snap.gpu.vram_total_mb as f64 / 1024.0;
+                    u.set_gpu_pill(SharedString::from(format!(
+                        "VRAM {:.1}/{:.0} GB",
+                        vram_gb_used, vram_gb_tot
+                    )));
+
+                    u.set_cpu_detail(SharedString::from(format!("{:.1}%", snap.cpu_pct)));
+                    u.set_ram_detail(SharedString::from(format!(
+                        "{:.1} / {:.1} GB",
+                        snap.ram_used_gb, snap.ram_total_gb
+                    )));
+                    u.set_gpu_name(SharedString::from(snap.gpu.name));
+                    u.set_gpu_vram_text(SharedString::from(format!(
+                        "{} / {} MB",
+                        snap.gpu.vram_used_mb, snap.gpu.vram_total_mb
+                    )));
+                    u.set_net_detail(SharedString::from(format!(
+                        "RX {:.0} KB/s  •  TX {:.0} KB/s",
+                        snap.rx_kbps, snap.tx_kbps
+                    )));
+
+                    let proc_items: Vec<ProcessItem> = snap
+                        .top_processes
+                        .into_iter()
+                        .map(|p| ProcessItem {
+                            pid: SharedString::from(p.pid.to_string()),
+                            name: SharedString::from(p.name),
+                            cpu: SharedString::from(format!("{:.1}%", p.cpu_pct)),
+                            mem: SharedString::from(format!("{} MB", p.mem_mb)),
+                        })
+                        .collect();
+                    u.set_processes(ModelRc::from(Rc::new(VecModel::from(proc_items))));
+                });
+            }
+        });
+    }
+
+    let _ = ui.run();
+}

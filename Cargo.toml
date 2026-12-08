@@ -1,0 +1,45 @@
+﻿[package]
+name = "miffy-hq"
+version = "0.1.0"
+edition = "2021"
+authors = ["Miffy HQ Team"]
+description = "A native Windows 11 desktop command center for bot monitoring and PC telemetry"
+license = "MIT"
+
+[profile.release]
+opt-level = 3
+lto = true
+
+[dependencies]
+# Slint UI framework (CPU software renderer only — zero GPU backends)
+slint = { version = "1.19", default-features = false, features = ["compat-1-2", "backend-winit", "renderer-software", "std"] }
+
+# Window management, display enumeration, and AMD GPU DXGI/PDH telemetry
+windows = { version = "0.52", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_System_Performance",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# System monitoring
+sysinfo = "0.30"
+
+# SQLite database (bundled C source, no external DLL needed)
+rusqlite = { version = "0.31", features = ["bundled"] }
+
+# FFI for optional AMD ADL/ADLX GPU sensors
+libloading = "0.8"
+
+# Configuration, logging, time, serialization
+toml = "0.8"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+chrono = { version = "0.4", features = ["std", "serde"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[build-dependencies]
+slint-build = "1.19"
