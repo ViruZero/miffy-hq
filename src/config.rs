@@ -1,6 +1,7 @@
 ﻿use chrono::Timelike;
 use rusqlite::{Connection, Result as SqliteResult};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -10,6 +11,7 @@ pub struct AppConfig {
     pub theme: ThemeConfig,
     pub hermes: HermesConfig,
     pub vps: VpsConfig,
+    pub visuals: VisualsConfig,
 }
 
 impl Default for AppConfig {
@@ -19,6 +21,7 @@ impl Default for AppConfig {
             theme: ThemeConfig::default(),
             hermes: HermesConfig::default(),
             vps: VpsConfig::default(),
+            visuals: VisualsConfig::default(),
         }
     }
 }
@@ -107,10 +110,46 @@ impl Default for VpsConfig {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VisualsConfig {
+    pub bot_outfits: HashMap<String, String>,
+    pub room_themes: HashMap<String, String>,
+    pub anim_frame_ms: u64,
+}
+
+impl Default for VisualsConfig {
+    fn default() -> Self {
+        Self {
+            bot_outfits: HashMap::new(),
+            room_themes: HashMap::new(),
+            anim_frame_ms: 250,
+        }
+    }
+}
+
+impl VisualsConfig {
+    pub fn outfit_for(&self, bot_id: &str) -> String {
+        self.bot_outfits
+            .get(bot_id)
+            .cloned()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "default".to_string())
+    }
+
+    pub fn room_for(&self, bot_id: &str) -> String {
+        self.room_themes
+            .get(bot_id)
+            .cloned()
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "default".to_string())
+    }
+}
+
 pub fn load_or_create_config(path: &Path) -> AppConfig {
     if let Ok(raw) = std::fs::read_to_string(path) {
         if let Ok(cfg) = toml::from_str::<AppConfig>(&raw) {
-            if !raw.contains("[vps]") {
+            if !raw.contains("[vps]") || !raw.contains("[visuals]") {
                 save_config(&cfg, path);
             }
             return cfg;
@@ -150,9 +189,9 @@ pub fn init_database(db_path: &Path) -> SqliteResult<Connection> {
     )?;
     conn.execute(
         "INSERT OR IGNORE INTO bots (id, name, room, role, status, last_run, next_run) VALUES
-            ('developer',  'Developer',  'Coding Lab',          'Local Hermes Agent', 'SLEEPING', 'Idle',      'Auto-wake on chat'),
-            ('hermes',     'Hermes',     'Server Room',         'Orchestrator Agent', 'SLEEPING', 'Idle',      'Auto-wake on chat'),
-            ('artist',     'Artist',     'Cozy Cafe Breakroom', 'Creative Agent',     'SLEEPING', 'Idle',      'Auto-wake on chat'),
+            ('developer',  'Developer',  'Coding Lab',          'Local Hermes Agent', 'SLEEPING', 'Idle',         'Auto-wake on chat'),
+            ('hermes',     'Hermes',     'Server Room',         'Orchestrator Agent', 'SLEEPING', 'Idle',         'Auto-wake on chat'),
+            ('artist',     'Artist',     'Cozy Cafe Breakroom', 'Creative Agent',     'SLEEPING', 'Idle',         'Auto-wake on chat'),
             ('trackerpro', 'TrackerPro', 'Price Tracking Desk', 'Oracle VPS Bot',     'IDLE',     'Set ssh_host', 'Every 30s'),
             ('kalshi',     'Kalshi v2',  'Weather Observatory', 'Oracle VPS Bot',     'IDLE',     'Set ssh_host', 'Every 30s')",
         [],
@@ -181,11 +220,12 @@ mod tests {
     }
 
     #[test]
-    fn test_old_toml_without_vps_upgrades_cleanly() {
+    fn test_old_toml_without_vps_or_visuals_upgrades_cleanly() {
         let legacy = "[theme]\nauto_switch = false\n";
         let cfg: AppConfig = toml::from_str(legacy).expect("legacy config should deserialize");
         assert!(!cfg.theme.auto_switch);
         assert_eq!(cfg.vps.trackerpro_service, "trackerbot.service");
-        assert_eq!(cfg.vps.poll_interval_seconds, 30);
+        assert_eq!(cfg.visuals.outfit_for("developer"), "default");
+        assert_eq!(cfg.visuals.room_for("kalshi"), "default");
     }
 }

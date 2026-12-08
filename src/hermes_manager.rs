@@ -91,11 +91,17 @@ impl HermesManager {
                 return list.clone();
             }
         }
+        let hint = match bot_id {
+            "trackerpro" => "Live TrackerPro SQLite rows and journalctl logs are automatically attached when you message here.",
+            "kalshi" => "Live Kalshi v2 journal rows and trader.log lines are automatically attached when you message here.",
+            _ => "Live PC telemetry and Oracle VPS status are automatically attached when you message here.",
+        };
         vec![DisplayChatMsg {
             sender: bot_name.to_string(),
             text: format!(
-                "Send a message to wake Hermes and chat with {}. Hermes automatically sleeps after {} minutes of idle time.",
+                "Send a message to wake Hermes and chat with {}. {} Hermes auto-sleeps after {} minutes idle.",
                 bot_name,
+                hint,
                 g.idle_sleep_secs / 60
             ),
             is_user: false,
@@ -114,7 +120,13 @@ impl HermesManager {
             });
     }
 
-    pub fn send_chat(&self, bot_id: &str, bot_name: &str, user_text: &str) -> Result<String, String> {
+    pub fn send_chat(
+        &self,
+        bot_id: &str,
+        bot_name: &str,
+        user_text: &str,
+        live_context: Option<String>,
+    ) -> Result<String, String> {
         let (health_url, chat_url) = {
             let mut g = self.inner.lock().unwrap();
             g.in_flight += 1;
@@ -155,7 +167,8 @@ impl HermesManager {
             }
         }
 
-        // Build stateless OpenAI-compatible messages payload with persona + recent turns
+        // Build OpenAI-compatible payload with fresh live telemetry in system prompt
+        let sys_prompt = build_system_prompt(bot_id, live_context.as_deref());
         let payload_messages = {
             let mut g = self.inner.lock().unwrap();
             g.state = HermesState::Working;
@@ -171,7 +184,7 @@ impl HermesManager {
 
             let mut msgs = vec![serde_json::json!({
                 "role": "system",
-                "content": persona_prompt(bot_id),
+                "content": sys_prompt,
             })];
             for m in hist.iter() {
                 msgs.push(serde_json::json!({
@@ -379,13 +392,24 @@ pub fn should_auto_sleep(
         && elapsed_secs >= idle_sleep_secs
 }
 
+pub fn build_system_prompt(bot_id: &str, live_context: Option<&str>) -> String {
+    let base = persona_prompt(bot_id);
+    match live_context.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(ctx) => format!(
+            "{}\n\nUse the following live telemetry snapshot to answer questions accurately without inventing data:\n\n{}",
+            base, ctx
+        ),
+        None => base.to_string(),
+    }
+}
+
 fn persona_prompt(bot_id: &str) -> &'static str {
     match bot_id {
         "developer" => "You are Developer, the local coding specialist inside Miffy HQ. Be concise, practical, and direct.",
         "hermes" => "You are Hermes, the main orchestrator agent inside Miffy HQ. Be concise, practical, and direct.",
         "artist" => "You are Artist, the creative design specialist inside Miffy HQ. Focus on visual design, assets, and polish.",
-        "trackerpro" => "You are the TrackerPro diagnostic assistant inside Miffy HQ. Help inspect price-tracking tasks and issues.",
-        "kalshi" => "You are the Kalshi v2 weather-market assistant inside Miffy HQ. Help review weather market strategy and logs.",
+        "trackerpro" => "You are the TrackerPro diagnostic assistant inside Miffy HQ. Analyze the attached read-only SQLite rows and journalctl logs to explain scraping errors, AI Router status, or price drops concisely.",
+        "kalshi" => "You are the Kalshi v2 weather-market assistant inside Miffy HQ. Analyze the attached read-only journal rows and trader.log lines to explain v2 trades, edge, or API warnings concisely.",
         _ => "You are an assistant inside Miffy HQ.",
     }
 }
@@ -485,5 +509,12 @@ mod tests {
             parse_env_value(sample, "API_SERVER_KEY"),
             Some("my-secret-123".to_string())
         );
+    }
+
+    #[test]
+    fn test_system_prompt_injects_live_context() {
+        let prompt = build_system_prompt("trackerpro", Some("Status: ALERT | Local PC unreachable"));
+        assert!(prompt.contains("TrackerPro"));
+        assert!(prompt.contains("Local PC unreachable"));
     }
 }

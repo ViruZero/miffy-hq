@@ -1,0 +1,128 @@
+﻿import { ChatMsg } from "types.slint";
+
+export component ChatDrawer inherits Rectangle {
+    in property <bool> is_night: false;
+    in property <string> bot_name: "Developer";
+    in property <string> bot_room: "Coding Lab";
+    in property <string> hermes_status: "Sleeping (Zzz)";
+    in property <string> context_hint: "";
+    in property <[ChatMsg]> messages: [];
+    callback close_drawer();
+    callback send_chat(string);
+
+    private property <string> draft: "";
+    property <color> bg_primary: root.is_night ? #141A29 : #FAF5EB;
+    property <color> bg_panel: root.is_night ? #1D2538 : #EEDCC6;
+    property <color> bg_card: root.is_night ? #232D44 : #F4E9DA;
+    property <color> border_col: root.is_night ? #2E3A54 : #C8A882;
+    property <color> text_primary: root.is_night ? #F1F5F9 : #3A2E25;
+    property <color> text_muted: root.is_night ? #94A3B8 : #6E5D4F;
+    property <color> accent_col: root.is_night ? #E89B4C : #7FA384;
+
+    width: 380px;
+    border-radius: 14px;
+    background: root.bg_panel;
+    border-width: 1.5px;
+    border-color: root.border_col;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            alignment: space-between;
+            VerticalLayout {
+                spacing: 2px;
+                Text {
+                    text: root.bot_name + "  (" + root.bot_room + ")";
+                    font-size: 14px; font-weight: 700; color: root.text_primary;
+                }
+                Text {
+                    text: "Hermes: " + root.hermes_status;
+                    font-size: 11px; color: root.accent_col;
+                }
+                Text {
+                    text: root.context_hint;
+                    font-size: 10px; color: root.text_muted;
+                }
+            }
+            Rectangle {
+                width: 28px; height: 28px; border-radius: 6px;
+                background: root.bg_primary; border-width: 1px; border-color: root.border_col;
+                TouchArea { clicked => { root.close_drawer(); } }
+                Text {
+                    text: "X"; font-size: 12px; font-weight: 700; color: root.text_primary;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: 10px;
+            background: root.bg_primary;
+            border-width: 1px;
+            border-color: root.border_col;
+            clip: true;
+
+            Flickable {
+                content-height: msg_col.preferred-height + 16px;
+                msg_col := VerticalLayout {
+                    width: parent.width;
+                    padding: 10px;
+                    spacing: 8px;
+                    for m in root.messages : Rectangle {
+                        border-radius: 8px;
+                        background: m.is_user ? root.accent_col : root.bg_card;
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 3px;
+                            Text {
+                                text: m.sender; font-size: 10px; font-weight: 700;
+                                color: m.is_user ? #FFFFFF : root.accent_col;
+                            }
+                            Text {
+                                text: m.text; font-size: 12px; wrap: word-wrap;
+                                color: m.is_user ? #FFFFFF : root.text_primary;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            Rectangle {
+                horizontal-stretch: 1; height: 36px; border-radius: 8px;
+                background: root.bg_primary; border-width: 1px; border-color: root.border_col;
+                TextInput {
+                    x: 10px; width: parent.width - 20px; height: parent.height;
+                    vertical-alignment: center; color: root.text_primary; font-size: 12px;
+                    text <=> root.draft;
+                    accepted => {
+                        if root.draft != "" {
+                            root.send_chat(root.draft);
+                            root.draft = "";
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                width: 64px; height: 36px; border-radius: 8px; background: root.accent_col;
+                TouchArea {
+                    clicked => {
+                        if root.draft != "" {
+                            root.send_chat(root.draft);
+                            root.draft = "";
+                        }
+                    }
+                }
+                Text {
+                    text: "Send"; font-size: 12px; font-weight: 700; color: #FFFFFF;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+            }
+        }
+    }
+}

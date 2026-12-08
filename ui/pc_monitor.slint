@@ -1,0 +1,132 @@
+﻿import { ProcessItem } from "types.slint";
+
+export component PcMonitorView inherits VerticalLayout {
+    in property <bool> is_night: false;
+    in property <string> cpu_detail: "0.0%";
+    in property <string> ram_detail: "0.0 / 0.0 GB";
+    in property <string> gpu_name: "Detecting AMD GPU...";
+    in property <string> gpu_vram_text: "0 / 0 MB";
+    in property <string> net_detail: "RX 0 KB/s  •  TX 0 KB/s";
+    in property <string> sort_mode: "cpu";
+    in property <[ProcessItem]> processes: [];
+    callback set_sort_mode(string);
+
+    property <color> bg_primary: root.is_night ? #141A29 : #FAF5EB;
+    property <color> bg_panel: root.is_night ? #1D2538 : #EEDCC6;
+    property <color> bg_card: root.is_night ? #232D44 : #F4E9DA;
+    property <color> border_col: root.is_night ? #2E3A54 : #C8A882;
+    property <color> text_primary: root.is_night ? #F1F5F9 : #3A2E25;
+    property <color> text_muted: root.is_night ? #94A3B8 : #6E5D4F;
+    property <color> accent_col: root.is_night ? #E89B4C : #7FA384;
+
+    spacing: 10px;
+
+    HorizontalLayout {
+        height: 104px;
+        spacing: 10px;
+
+        for card in [
+            { title: "CPU Usage", val: root.cpu_detail, sub: "Polling every 1.5s" },
+            { title: "Memory (RAM)", val: root.ram_detail, sub: "System RAM" },
+            { title: root.gpu_name, val: root.gpu_vram_text, sub: "System-wide AMD GPU & VRAM" },
+            { title: "Network I/O", val: root.net_detail, sub: "All active adapters" },
+        ] : Rectangle {
+            horizontal-stretch: 1;
+            border-radius: 12px;
+            background: root.bg_panel;
+            border-width: 1.5px;
+            border-color: root.border_col;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 6px;
+                Text {
+                    text: card.title; font-size: 12px; font-weight: 700;
+                    color: root.text_muted; overflow: elide;
+                }
+                Text {
+                    text: card.val; font-size: 18px; font-weight: 700;
+                    color: root.text_primary; overflow: elide;
+                }
+                Text {
+                    text: card.sub; font-size: 11px; color: root.accent_col;
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        vertical-stretch: 1;
+        border-radius: 12px;
+        background: root.bg_panel;
+        border-width: 1.5px;
+        border-color: root.border_col;
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: "Top 15 Processes (Task Manager Replacement)";
+                    font-size: 14px; font-weight: 700; color: root.text_primary;
+                    vertical-alignment: center;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    for btn in [
+                        { mode: "cpu", label: "Sort by CPU" },
+                        { mode: "mem", label: "Sort by RAM" },
+                    ] : Rectangle {
+                        height: 28px; border-radius: 6px;
+                        background: root.sort_mode == btn.mode ? root.accent_col : root.bg_primary;
+                        border-width: 1px; border-color: root.border_col;
+                        TouchArea { clicked => { root.set_sort_mode(btn.mode); } }
+                        HorizontalLayout {
+                            padding-left: 10px; padding-right: 10px;
+                            Text {
+                                text: btn.label; font-size: 11px; font-weight: 700;
+                                vertical-alignment: center;
+                                color: root.sort_mode == btn.mode ? #FFFFFF : root.text_primary;
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                padding-left: 10px; padding-right: 10px;
+                Text { width: 80px; text: "PID"; font-size: 11px; font-weight: 700; color: root.text_muted; }
+                Text { horizontal-stretch: 1; text: "Process Name"; font-size: 11px; font-weight: 700; color: root.text_muted; }
+                Text { width: 100px; text: "CPU %"; font-size: 11px; font-weight: 700; color: root.text_muted; horizontal-alignment: right; }
+                Text { width: 120px; text: "RAM"; font-size: 11px; font-weight: 700; color: root.text_muted; horizontal-alignment: right; }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: 8px;
+                background: root.bg_primary;
+                clip: true;
+
+                Flickable {
+                    content-height: proc_col.preferred-height + 12px;
+                    proc_col := VerticalLayout {
+                        width: parent.width;
+                        padding: 6px;
+                        spacing: 4px;
+                        for p in root.processes : Rectangle {
+                            height: 30px; border-radius: 6px; background: root.bg_card;
+                            HorizontalLayout {
+                                padding-left: 10px; padding-right: 10px;
+                                Text { width: 80px; text: p.pid; font-size: 12px; color: root.text_muted; vertical-alignment: center; }
+                                Text { horizontal-stretch: 1; text: p.name; font-size: 12px; font-weight: 600; color: root.text_primary; vertical-alignment: center; overflow: elide; }
+                                Text { width: 100px; text: p.cpu; font-size: 12px; color: root.accent_col; vertical-alignment: center; horizontal-alignment: right; }
+                                Text { width: 120px; text: p.mem; font-size: 12px; color: root.text_primary; vertical-alignment: center; horizontal-alignment: right; }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

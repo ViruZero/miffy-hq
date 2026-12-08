@@ -1,0 +1,37 @@
+﻿export struct BotItem {
+    id: string,
+    name: string,
+    room: string,
+    role: string,
+    status: string,
+    last_run: string,
+    next_run: string,
+    accent: color,
+    is_hermes: bool,
+    has_sprite: bool,
+    sprite: image,
+    has_room_bg: bool,
+    room_bg: image,
+}
+
+export struct WardrobeRow {
+    bot_id: string,
+    bot_name: string,
+    outfit_name: string,
+    outfit_count: int,
+    room_name: string,
+    room_count: int,
+}
+
+export struct ProcessItem {
+    pid: string,
+    name: string,
+    cpu: string,
+    mem: string,
+}
+
+export struct ChatMsg {
+    sender: string,
+    text: string,
+    is_user: bool,
+}
