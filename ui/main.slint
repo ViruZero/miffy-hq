@@ -303,7 +303,7 @@ component RoomCard inherits Rectangle {
             Rectangle {
                 height: 22px;
                 border-radius: 11px;
-                background: root.bot.status == "ACTIVE" ? #7FA384
+                background: root.bot.status == "ACTIVE" ? #7FA384 : root.bot.status == "WAKING" ? #E89B4C
                           : root.bot.status == "ALERT" ? #D95B5B
                           : (root.is_night ? #2B3650 : #E3D2BC);
                 HorizontalLayout {
@@ -314,7 +314,7 @@ component RoomCard inherits Rectangle {
                         font-size: 10px;
                         font-weight: 700;
                         vertical-alignment: center;
-                        color: (root.bot.status == "ACTIVE" || root.bot.status == "ALERT") ? #FFFFFF
+                        color: (root.bot.status == "ACTIVE" || root.bot.status == "ALERT" || root.bot.status == "WAKING") ? #FFFFFF
                              : (root.is_night ? #CBD5E1 : #5A4A3E);
                     }
                 }
@@ -339,6 +339,7 @@ export component MainWindow inherits Window {
     in-out property <bool> is_night: false;
     in-out property <bool> auto_theme: true;
     in-out property <bool> start_at_login: false;
+    in-out property <bool> pin_awake: false;
     in-out property <int> active_tab: 0;
     in-out property <bool> bob_up: false;
 
@@ -369,6 +370,7 @@ export component MainWindow inherits Window {
     callback toggle_theme();
     callback toggle_auto_theme();
     callback toggle_startup();
+    callback toggle_pin_awake();
     callback snap_top_monitor();
     callback select_bot(int);
     callback send_chat(string);
@@ -961,6 +963,26 @@ export component MainWindow inherits Window {
                     Rectangle {
                         height: 36px;
                         border-radius: 8px;
+                        background: root.pin_awake ? root.accent_col : root.bg_primary;
+                        border-width: 1px;
+                        border-color: root.border_col;
+                        TouchArea { clicked => { root.toggle_pin_awake(); } }
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            Text {
+                                text: root.pin_awake ? "Pin Hermes Awake: ON" : "Pin Hermes Awake: OFF (5m sleep)";
+                                font-size: 12px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                                color: root.pin_awake ? #FFFFFF : root.text_primary;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 36px;
+                        border-radius: 8px;
                         background: root.bg_primary;
                         border-width: 1px;
                         border-color: root.border_col;
@@ -990,7 +1012,7 @@ export component MainWindow inherits Window {
                     color: root.text_muted;
                 }
                 Text {
-                    text: "Next Milestone (3A): Talking to any bunny auto-wakes Hermes and auto-sleeps after 5 minutes idle.";
+                    text: "Hermes Auto-Wake Active: Messaging any bunny wakes Hermes silently and sleeps it after 5 minutes idle.";
                     font-size: 12px;
                     color: root.accent_col;
                 }
@@ -998,4 +1020,5 @@ export component MainWindow inherits Window {
         }
     }
 }
+
 

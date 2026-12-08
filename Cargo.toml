@@ -30,13 +30,11 @@ sysinfo = "0.30"
 # SQLite database (bundled C source, no external DLL needed)
 rusqlite = { version = "0.31", features = ["bundled"] }
 
-# FFI for optional AMD ADL/ADLX GPU sensors
-libloading = "0.8"
+# Lightweight HTTP client for local Hermes API server
+ureq = { version = "2.12", features = ["json"] }
 
-# Configuration, logging, time, serialization
+# Configuration, time, serialization
 toml = "0.8"
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 chrono = { version = "0.4", features = ["std", "serde"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

@@ -1,11 +1,13 @@
 ﻿mod config;
 mod gpu_amd;
+mod hermes_manager;
 mod sysmon;
 mod window;
 
 use chrono::Local;
+use hermes_manager::{DisplayChatMsg, HermesManager};
 use slint::{
-    Color, ComponentHandle, Model, ModelRc, PhysicalPosition, PhysicalSize, SharedString, Timer,
+    Color, ComponentHandle, ModelRc, PhysicalPosition, PhysicalSize, SharedString, Timer,
     TimerMode, VecModel,
 };
 use std::path::PathBuf;
@@ -15,54 +17,16 @@ use std::time::Duration;
 
 slint::include_modules!();
 
-fn main() {
-    let data_dir = PathBuf::from("data");
-    let config_path = data_dir.join("config.toml");
-    let db_path = data_dir.join("hq.db");
-
-    let cfg = Arc::new(Mutex::new(config::load_or_create_config(&config_path)));
-    let _ = config::init_database(&db_path);
-
-    let ui = MainWindow::new().expect("Failed to initialize Slint MainWindow");
-
-    // Apply initial theme + startup state
-    {
-        let c = cfg.lock().unwrap();
-        ui.set_auto_theme(c.theme.auto_switch);
-        let night = config::is_night_hour(
-            config::current_local_hour(),
-            c.theme.day_start_hour,
-            c.theme.day_end_hour,
-        );
-        ui.set_is_night(night);
-    }
-    ui.set_start_at_login(window::is_startup_enabled());
-
-    // Auto-snap onto top monitor (smallest Y)
-    let apply_top_monitor = |w: &MainWindow| {
-        if let Some(m) = window::find_top_monitor() {
-            w.window().set_position(PhysicalPosition::new(m.left, m.top));
-            w.window().set_size(PhysicalSize::new(m.width as u32, m.height as u32));
-            w.set_monitor_info(SharedString::from(format!(
-                "Top monitor snapped ({}x{} at {}, {})",
-                m.width, m.height, m.left, m.top
-            )));
-        } else {
-            w.set_monitor_info(SharedString::from("Primary display (default window size)"));
-        }
-    };
-    apply_top_monitor(&ui);
-
-    // Seed the 5 HQ bots
-    let bots_model = Rc::new(VecModel::from(vec![
+fn build_bot_items(hermes_status: &str, hermes_last: &str, hermes_next: &str) -> Vec<BotItem> {
+    vec![
         BotItem {
             id: "developer".into(),
             name: "Developer".into(),
             room: "Coding Lab".into(),
             role: "Local Hermes Agent".into(),
-            status: "SLEEPING".into(),
-            last_run: "Idle".into(),
-            next_run: "Auto-wake on chat".into(),
+            status: hermes_status.into(),
+            last_run: hermes_last.into(),
+            next_run: hermes_next.into(),
             accent: Color::from_rgb_u8(58, 46, 37),
             is_hermes: true,
         },
@@ -71,9 +35,9 @@ fn main() {
             name: "Hermes".into(),
             room: "Server Room".into(),
             role: "Orchestrator Agent".into(),
-            status: "SLEEPING".into(),
-            last_run: "Idle".into(),
-            next_run: "Auto-wake on chat".into(),
+            status: hermes_status.into(),
+            last_run: hermes_last.into(),
+            next_run: hermes_next.into(),
             accent: Color::from_rgb_u8(74, 124, 155),
             is_hermes: true,
         },
@@ -82,9 +46,9 @@ fn main() {
             name: "Artist".into(),
             room: "Cozy Cafe Breakroom".into(),
             role: "Creative Agent".into(),
-            status: "SLEEPING".into(),
-            last_run: "Idle".into(),
-            next_run: "Auto-wake on chat".into(),
+            status: hermes_status.into(),
+            last_run: hermes_last.into(),
+            next_run: hermes_next.into(),
             accent: Color::from_rgb_u8(229, 152, 179),
             is_hermes: true,
         },
@@ -110,15 +74,100 @@ fn main() {
             accent: Color::from_rgb_u8(127, 163, 132),
             is_hermes: false,
         },
-    ]));
-    ui.set_bots(ModelRc::from(bots_model.clone()));
+    ]
+}
 
-    let chat_model = Rc::new(VecModel::from(vec![ChatMsg {
-        sender: "Miffy HQ".into(),
-        text: "Click any bunny and send a message. In Milestone 3A, messaging wakes Hermes automatically and puts it back to sleep after 5 minutes idle.".into(),
-        is_user: false,
-    }]));
-    ui.set_chat_messages(ModelRc::from(chat_model.clone()));
+fn bot_meta_by_index(idx: i32) -> (&'static str, &'static str, &'static str) {
+    match idx {
+        0 => ("developer", "Developer", "Coding Lab"),
+        1 => ("hermes", "Hermes", "Server Room"),
+        2 => ("artist", "Artist", "Cozy Cafe Breakroom"),
+        3 => ("trackerpro", "TrackerPro", "Price Tracking Desk"),
+        4 => ("kalshi", "Kalshi v2", "Weather Observatory"),
+        _ => ("developer", "Developer", "Coding Lab"),
+    }
+}
+
+fn to_slint_chat(items: Vec<DisplayChatMsg>) -> ModelRc<ChatMsg> {
+    let converted: Vec<ChatMsg> = items
+        .into_iter()
+        .map(|m| ChatMsg {
+            sender: SharedString::from(m.sender),
+            text: SharedString::from(m.text),
+            is_user: m.is_user,
+        })
+        .collect();
+    ModelRc::from(Rc::new(VecModel::from(converted)))
+}
+
+fn main() {
+    let data_dir = PathBuf::from("data");
+    let config_path = data_dir.join("config.toml");
+    let db_path = data_dir.join("hq.db");
+
+    let cfg = Arc::new(Mutex::new(config::load_or_create_config(&config_path)));
+    let _ = config::init_database(&db_path);
+
+    let hermes = {
+        let c = cfg.lock().unwrap();
+        HermesManager::new(
+            c.hermes.api_base_url.clone(),
+            c.hermes.idle_sleep_seconds,
+            c.hermes.pin_awake,
+        )
+    };
+
+    let ui = MainWindow::new().expect("Failed to initialize Slint MainWindow");
+
+    // Apply initial theme, pin_awake, and startup state
+    {
+        let c = cfg.lock().unwrap();
+        ui.set_auto_theme(c.theme.auto_switch);
+        ui.set_pin_awake(c.hermes.pin_awake);
+        let night = config::is_night_hour(
+            config::current_local_hour(),
+            c.theme.day_start_hour,
+            c.theme.day_end_hour,
+        );
+        ui.set_is_night(night);
+    }
+    ui.set_start_at_login(window::is_startup_enabled());
+
+    // Auto-snap onto top monitor (smallest Y)
+    let apply_top_monitor = |w: &MainWindow| {
+        if let Some(m) = window::find_top_monitor() {
+            w.window().set_position(PhysicalPosition::new(m.left, m.top));
+            w.window()
+                .set_size(PhysicalSize::new(m.width as u32, m.height as u32));
+            w.set_monitor_info(SharedString::from(format!(
+                "Top monitor snapped ({}x{} at {}, {})",
+                m.width, m.height, m.left, m.top
+            )));
+        } else {
+            w.set_monitor_info(SharedString::from("Primary display (default window size)"));
+        }
+    };
+    apply_top_monitor(&ui);
+
+    // Seed initial HQ bots + chat view
+    ui.set_bots(ModelRc::from(Rc::new(VecModel::from(build_bot_items(
+        "SLEEPING",
+        "Idle",
+        "Auto-wake on chat",
+    )))));
+    ui.set_chat_messages(to_slint_chat(
+        hermes.get_display_history("developer", "Developer"),
+    ));
+
+    let selected_bot_idx = Arc::new(Mutex::new(0i32));
+
+    // Check once in background if Hermes is already running externally
+    {
+        let h = hermes.clone();
+        std::thread::spawn(move || {
+            h.sync_initial_state();
+        });
+    }
 
     // Callbacks
     {
@@ -159,6 +208,23 @@ fn main() {
 
     {
         let ui_weak = ui.as_weak();
+        let cfg_ref = cfg.clone();
+        let cfg_path = config_path.clone();
+        let h = hermes.clone();
+        ui.on_toggle_pin_awake(move || {
+            if let Some(u) = ui_weak.upgrade() {
+                let next = !u.get_pin_awake();
+                u.set_pin_awake(next);
+                h.set_pin_awake(next);
+                let mut c = cfg_ref.lock().unwrap();
+                c.hermes.pin_awake = next;
+                config::save_config(&c, &cfg_path);
+            }
+        });
+    }
+
+    {
+        let ui_weak = ui.as_weak();
         ui.on_snap_top_monitor(move || {
             if let Some(u) = ui_weak.upgrade() {
                 apply_top_monitor(&u);
@@ -168,40 +234,50 @@ fn main() {
 
     {
         let ui_weak = ui.as_weak();
-        let bots_ref = bots_model.clone();
+        let sel_ref = selected_bot_idx.clone();
+        let h = hermes.clone();
         ui.on_select_bot(move |idx| {
+            let (id, name, room) = bot_meta_by_index(idx);
+            *sel_ref.lock().unwrap() = idx;
             if let Some(u) = ui_weak.upgrade() {
-                if let Some(bot) = bots_ref.row_data(idx as usize) {
-                    u.set_selected_bot_idx(idx);
-                    u.set_selected_bot_name(bot.name);
-                    u.set_selected_bot_room(bot.room);
-                    u.set_drawer_open(true);
-                }
+                u.set_selected_bot_idx(idx);
+                u.set_selected_bot_name(name.into());
+                u.set_selected_bot_room(room.into());
+                u.set_chat_messages(to_slint_chat(h.get_display_history(id, name)));
+                u.set_drawer_open(true);
             }
         });
     }
 
     {
         let ui_weak = ui.as_weak();
-        let chat_ref = chat_model.clone();
+        let sel_ref = selected_bot_idx.clone();
+        let h = hermes.clone();
         ui.on_send_chat(move |msg| {
-            let trimmed = msg.trim();
+            let trimmed = msg.trim().to_string();
             if trimmed.is_empty() {
                 return;
             }
-            chat_ref.push(ChatMsg {
-                sender: "You".into(),
-                text: SharedString::from(trimmed),
-                is_user: true,
-            });
-            let bot_name = ui_weak
-                .upgrade()
-                .map(|u| u.get_selected_bot_name())
-                .unwrap_or_else(|| SharedString::from("Hermes"));
-            chat_ref.push(ChatMsg {
-                sender: bot_name,
-                text: "Queued for Milestone 3A: this message will wake Hermes automatically and start the 5-minute idle sleep timer.".into(),
-                is_user: false,
+            let idx = *sel_ref.lock().unwrap();
+            let (bot_id, bot_name, _) = bot_meta_by_index(idx);
+            h.push_user_message(bot_id, &trimmed);
+            if let Some(u) = ui_weak.upgrade() {
+                u.set_chat_messages(to_slint_chat(h.get_display_history(bot_id, bot_name)));
+            }
+
+            let h_bg = h.clone();
+            let weak_bg = ui_weak.clone();
+            let sel_bg = sel_ref.clone();
+            std::thread::spawn(move || {
+                let _ = h_bg.send_chat(bot_id, bot_name, &trimmed);
+                let current_idx = *sel_bg.lock().unwrap();
+                let (cur_id, cur_name, _) = bot_meta_by_index(current_idx);
+                let refreshed = h_bg.get_display_history(cur_id, cur_name);
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(u) = weak_bg.upgrade() {
+                        u.set_chat_messages(to_slint_chat(refreshed));
+                    }
+                });
             });
         });
     }
@@ -216,6 +292,41 @@ fn main() {
             *sort_flag.lock().unwrap() = by_mem;
             if let Some(u) = ui_weak.upgrade() {
                 u.set_sort_mode(mode);
+            }
+        });
+    }
+
+    // 1-second Hermes Auto-Sleep Watchdog
+    {
+        let ui_weak = ui.as_weak();
+        let h = hermes.clone();
+        std::thread::spawn(move || {
+            let mut last_header = String::new();
+            let mut last_dock = (String::new(), String::new(), String::new());
+            loop {
+                std::thread::sleep(Duration::from_secs(1));
+                let (header, badge, last_run, next_run) = h.tick_watchdog();
+                let header_changed = header != last_header;
+                let dock_changed =
+                    (badge.clone(), last_run.clone(), next_run.clone()) != last_dock;
+                if !header_changed && !dock_changed {
+                    continue;
+                }
+                last_header = header.clone();
+                last_dock = (badge.clone(), last_run.clone(), next_run.clone());
+
+                let weak = ui_weak.clone();
+                let _ = slint::invoke_from_event_loop(move || {
+                    let Some(u) = weak.upgrade() else { return; };
+                    if header_changed {
+                        u.set_hermes_status(SharedString::from(header));
+                    }
+                    if dock_changed {
+                        u.set_bots(ModelRc::from(Rc::new(VecModel::from(build_bot_items(
+                            &badge, &last_run, &next_run,
+                        )))));
+                    }
+                });
             }
         });
     }
@@ -236,7 +347,9 @@ fn main() {
                 u.set_bob_up(!u.get_bob_up());
             }
             if t % 12 == 0 {
-                u.set_clock_text(SharedString::from(Local::now().format("%I:%M %p").to_string()));
+                u.set_clock_text(SharedString::from(
+                    Local::now().format("%I:%M %p").to_string(),
+                ));
                 let c = cfg_ref.lock().unwrap();
                 if c.theme.auto_switch {
                     let night = config::is_night_hour(
@@ -311,4 +424,5 @@ fn main() {
     }
 
     let _ = ui.run();
+    hermes.shutdown_on_exit();
 }
