@@ -11,7 +11,7 @@ const CARD_H: f32 = 132.0;
 #[derive(Clone, Debug)]
 struct DbCard {
     id: i64,
-    board_id: i64,
+    _board_id: i64,
     title: String,
     item1: String,
     done1: bool,
@@ -393,7 +393,7 @@ fn load_cards(db_path: &Path, board_id: i64) -> Vec<DbCard> {
          FROM sticky_cards WHERE board_id = ?1 ORDER BY id ASC"
     ) else { return Vec::new(); };
     st.query_map(params![board_id], |r| Ok(DbCard {
-        id: r.get(0)?, board_id: r.get(1)?, title: r.get(2)?,
+        id: r.get(0)?, _board_id: r.get(1)?, title: r.get(2)?,
         item1: r.get(3)?, done1: r.get::<_, i64>(4)? != 0,
         item2: r.get(5)?, done2: r.get::<_, i64>(6)? != 0,
         item3: r.get(7)?, done3: r.get::<_, i64>(8)? != 0,
@@ -421,3 +421,4 @@ mod tests {
         assert!((e.my - e.y1).abs() < 0.01);
     }
 }
+

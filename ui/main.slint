@@ -27,7 +27,7 @@ export component MainWindow inherits Window {
     in-out property <float> shirt_hue: 22.0;
     in-out property <int> active_view: 0; // 0=Dash 1=Agents 2=Logs 3=TaskMgr 4=Settings 5=Study 6=Cal 7=Tasks 8=Sticky
     in-out property <string> log_filter: "All";
-    in-out property <bool> bob_up: false;
+    in-out property <float> anim_phase: 0.0;
 
     in-out property <string> clock_text: "--:--";
     in-out property <string> live_subtitle: "Oracle-VPS & Localhost";
@@ -108,6 +108,10 @@ export component MainWindow inherits Window {
     in-out property <string> selected_bot_room: "Coding Lab";
     in-out property <string> chat_context_hint: "Live PC & VPS overview attached";
     in-out property <[BotItem]> bots: [];
+    in-out property <[BotItem]> top_bots: [];
+    in-out property <[BotItem]> bottom_bots: [];
+    in-out property <int> agent_count: 5;
+    in-out property <bool> can_add_agent: true;
     in-out property <[PackRow]> pack_rows: [];
     in-out property <[AgentCardItem]> agent_cards: [];
     in-out property <[LogEntry]> log_entries: [];
@@ -123,6 +127,8 @@ export component MainWindow inherits Window {
     callback reload_assets();
     callback cycle_pack(string, int);
     callback set_shirt_hue(float);
+    callback add_agent();
+    callback remove_agent(string);
     callback set_log_filter(string);
     callback select_bot(int);
     callback send_chat(string);
@@ -201,19 +207,28 @@ export component MainWindow inherits Window {
             HorizontalLayout {
                 vertical-stretch: 1; spacing: 10px;
                 VerticalLayout {
-                    horizontal-stretch: 1; spacing: 10px;
+                    horizontal-stretch: 1;
+                    spacing: 10px;
+
                     HorizontalLayout {
-                        vertical-stretch: 1; spacing: 10px;
-                        for idx in [0, 1, 4] : RoomCard {
-                            horizontal-stretch: 1; bot: root.bots[idx]; is_night: root.is_night; bob_up: root.bob_up;
-                            selected: root.drawer_open && root.selected_bot_idx == idx; clicked => { root.select_bot(idx); }
+                        vertical-stretch: 1;
+                        spacing: 10px;
+                        for b in root.top_bots : RoomCard {
+                            horizontal-stretch: 1;
+                            bot: b; is_night: root.is_night; anim_phase: root.anim_phase;
+                            selected: root.drawer_open && root.selected_bot_idx == b.bot_idx;
+                            clicked => { root.select_bot(b.bot_idx); }
                         }
                     }
-                    HorizontalLayout {
-                        vertical-stretch: 1; spacing: 10px;
-                        for idx in [3, 2] : RoomCard {
-                            horizontal-stretch: 1; bot: root.bots[idx]; is_night: root.is_night; bob_up: root.bob_up;
-                            selected: root.drawer_open && root.selected_bot_idx == idx; clicked => { root.select_bot(idx); }
+
+                    if root.bottom_bots.length > 0 : HorizontalLayout {
+                        vertical-stretch: 1;
+                        spacing: 10px;
+                        for b in root.bottom_bots : RoomCard {
+                            horizontal-stretch: 1;
+                            bot: b; is_night: root.is_night; anim_phase: root.anim_phase;
+                            selected: root.drawer_open && root.selected_bot_idx == b.bot_idx;
+                            clicked => { root.select_bot(b.bot_idx); }
                         }
                     }
                 }
@@ -271,7 +286,9 @@ export component MainWindow inherits Window {
             toggle_auto_theme => { root.toggle_auto_theme(); } toggle_startup => { root.toggle_startup(); }
             toggle_pin_awake => { root.toggle_pin_awake(); } snap_top_monitor => { root.snap_top_monitor(); }
             poll_vps_now => { root.poll_vps_now(); } reload_assets => { root.reload_assets(); }
+            agent_count: root.agent_count; can_add_agent: root.can_add_agent;
             cycle_pack(id, d) => { root.cycle_pack(id, d); } set_shirt_hue(h) => { root.set_shirt_hue(h); }
+            add_agent => { root.add_agent(); } remove_agent(id) => { root.remove_agent(id); }
         }
 
         if root.active_view == 5 : StudyView {
@@ -358,3 +375,7 @@ export component MainWindow inherits Window {
         select_view(v) => { root.active_view = v; root.sidebar_open = false; }
     }
 }
+
+
+
+

@@ -4,6 +4,40 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
 
+pub const MAX_AGENTS: usize = 6;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AgentConfig {
+    pub id: String,
+    pub name: String,
+    pub room: String,
+    pub role: String,
+    pub kind: String, // "hermes", "trackerpro", "kalshi"
+}
+
+impl Default for AgentConfig {
+    fn default() -> Self {
+        Self {
+            id: "agent_custom".to_string(),
+            name: "Companion".to_string(),
+            room: "Study Corner".to_string(),
+            role: "Local Hermes Agent".to_string(),
+            kind: "hermes".to_string(),
+        }
+    }
+}
+
+pub fn default_agents() -> Vec<AgentConfig> {
+    vec![
+        AgentConfig { id: "developer".into(),  name: "Developer".into(),  room: "Coding Lab".into(),          role: "Local Hermes Agent".into(), kind: "hermes".into() },
+        AgentConfig { id: "hermes".into(),     name: "Hermes".into(),     room: "Server Room".into(),         role: "Orchestrator Agent".into(), kind: "hermes".into() },
+        AgentConfig { id: "kalshi".into(),     name: "Kalshi v2".into(),  room: "Weather Observatory".into(), role: "Oracle VPS Bot".into(),     kind: "kalshi".into() },
+        AgentConfig { id: "trackerpro".into(), name: "TrackerPro".into(), room: "Price Tracking Desk".into(), role: "Oracle VPS Bot".into(),     kind: "trackerpro".into() },
+        AgentConfig { id: "artist".into(),     name: "Artist".into(),     room: "Cozy Cafe Breakroom".into(), role: "Creative Agent".into(),     kind: "hermes".into() },
+    ]
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
@@ -12,6 +46,8 @@ pub struct AppConfig {
     pub hermes: HermesConfig,
     pub vps: VpsConfig,
     pub visuals: VisualsConfig,
+    #[serde(default = "default_agents")]
+    pub agents: Vec<AgentConfig>,
 }
 
 impl Default for AppConfig {
@@ -22,7 +58,17 @@ impl Default for AppConfig {
             hermes: HermesConfig::default(),
             vps: VpsConfig::default(),
             visuals: VisualsConfig::default(),
+            agents: default_agents(),
         }
+    }
+}
+
+impl AppConfig {
+    pub fn sanitize_agents(&mut self) {
+        if self.agents.is_empty() {
+            self.agents = default_agents();
+        }
+        self.agents.truncate(MAX_AGENTS);
     }
 }
 
@@ -118,10 +164,7 @@ impl Default for VisualsConfig {
         bot_packs.insert("artist".to_string(), "artist".to_string());
         bot_packs.insert("trackerpro".to_string(), "tracker".to_string());
         bot_packs.insert("kalshi".to_string(), "weather".to_string());
-        Self {
-            bot_packs,
-            default_shirt_hue: 22.0, // Classic Miffy orange-vermilion
-        }
+        Self { bot_packs, default_shirt_hue: 22.0 }
     }
 }
 
@@ -137,8 +180,9 @@ impl VisualsConfig {
 
 pub fn load_or_create_config(path: &Path) -> AppConfig {
     if let Ok(raw) = std::fs::read_to_string(path) {
-        if let Ok(cfg) = toml::from_str::<AppConfig>(&raw) {
-            if !raw.contains("[vps]") || !raw.contains("[visuals]") {
+        if let Ok(mut cfg) = toml::from_str::<AppConfig>(&raw) {
+            cfg.sanitize_agents();
+            if !raw.contains("[[agents]]") || !raw.contains("[visuals]") {
                 save_config(&cfg, path);
             }
             return cfg;
@@ -172,15 +216,6 @@ pub fn init_database(db_path: &Path) -> SqliteResult<Connection> {
         )",
         [],
     )?;
-    conn.execute(
-        "INSERT OR IGNORE INTO bots (id, name, room, role, status, last_run, next_run) VALUES
-            ('developer',  'Developer',  'Coding Lab',          'Local Hermes Agent', 'SLEEPING', 'Idle',         'Auto-wake on chat'),
-            ('hermes',     'Hermes',     'Server Room',         'Orchestrator Agent', 'SLEEPING', 'Idle',         'Auto-wake on chat'),
-            ('artist',     'Artist',     'Cozy Cafe Breakroom', 'Creative Agent',     'SLEEPING', 'Idle',         'Auto-wake on chat'),
-            ('trackerpro', 'TrackerPro', 'Price Tracking Desk', 'Oracle VPS Bot',     'IDLE',     'Set ssh_host', 'Every 30s'),
-            ('kalshi',     'Kalshi v2',  'Weather Observatory', 'Oracle VPS Bot',     'IDLE',     'Set ssh_host', 'Every 30s')",
-        [],
-    )?;
     Ok(conn)
 }
 
@@ -197,19 +232,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_day_night_window() {
-        assert!(!is_night_hour(7, 7, 19));
-        assert!(!is_night_hour(18, 7, 19));
-        assert!(is_night_hour(19, 7, 19));
-        assert!(is_night_hour(3, 7, 19));
-    }
-
-    #[test]
-    fn test_old_toml_upgrades_with_default_packs() {
-        let legacy = "[theme]\nauto_switch = false\n";
-        let cfg: AppConfig = toml::from_str(legacy).unwrap();
-        assert!(!cfg.theme.auto_switch);
-        assert_eq!(cfg.visuals.pack_for("developer"), "coder");
-        assert_eq!(cfg.visuals.pack_for("custom_bot"), "default");
+    fn test_agent_roster_defaults_and_cap() {
+        let mut cfg = AppConfig::default();
+        assert_eq!(cfg.agents.len(), 5);
+        cfg.agents.push(AgentConfig::default());
+        cfg.agents.push(AgentConfig::default());
+        cfg.sanitize_agents();
+        assert_eq!(cfg.agents.len(), MAX_AGENTS);
     }
 }

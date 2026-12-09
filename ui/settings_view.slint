@@ -45,6 +45,8 @@ export component SettingsView inherits Rectangle {
     in property <string> vps_status: "";
     in property <string> assets_status: "";
     in property <[PackRow]> pack_rows: [];
+    in property <int> agent_count: 5;
+    in property <bool> can_add_agent: true;
 
     callback toggle_auto_theme();
     callback toggle_startup();
@@ -54,6 +56,8 @@ export component SettingsView inherits Rectangle {
     callback reload_assets();
     callback cycle_pack(string, int);
     callback set_shirt_hue(float);
+    callback add_agent();
+    callback remove_agent(string);
 
     property <color> bg_primary: root.is_night ? #141A29 : #FAF5EB;
     property <color> bg_panel: root.is_night ? #1D2538 : #EEDCC6;
@@ -113,7 +117,7 @@ export component SettingsView inherits Rectangle {
                 VerticalLayout {
                     padding: 14px; spacing: 8px;
                     Text {
-                        text: "Character & Linked Room Packs (each pack couples poses + walk cycle + Day/Night room)";
+                        text: "Active Agents (" + root.agent_count + "/6) & Linked Room Packs";
                         font-size: 13px; font-weight: 700; color: root.text_primary;
                     }
 
@@ -145,6 +149,22 @@ export component SettingsView inherits Rectangle {
                                 text: row.is_default_pack ? "Default Miffy • Shirt color wheel active below" : "Linked outfit + room";
                                 font-size: 11px; color: root.text_muted; vertical-alignment: center; overflow: elide;
                             }
+                            if row.can_remove : Rectangle {
+                                width: 64px; height: 26px; y: 6px; border-radius: 6px;
+                                background: #D95B5B22; border-width: 1px; border-color: #D95B5B;
+                                TouchArea { clicked => { root.remove_agent(row.bot_id); } }
+                                Text { text: "Remove"; font-size: 10px; font-weight: 700; color: #D95B5B; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        padding-top: 4px; alignment: start;
+                        if root.can_add_agent : SettingsBtn {
+                            label: "+ Add Agent Room (" + root.agent_count + "/6)";
+                            bg_idle: root.bg_card; accent: root.accent_col;
+                            border_col: root.border_col; text_idle: root.text_primary;
+                            clicked => { root.add_agent(); }
                         }
                     }
 
@@ -175,4 +195,5 @@ export component SettingsView inherits Rectangle {
         }
     }
 }
+
 
