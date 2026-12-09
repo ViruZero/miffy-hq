@@ -157,6 +157,9 @@ impl CalendarController {
         }
 
         let today = Local::now().date_naive();
+        let today_key = today.format("%Y-%m-%d").to_string();
+        let today_cnt = by_day.get(today_key.as_str()).map(|v| v.len()).unwrap_or(0);
+        ui.set_cal_today_count(today_cnt as i32);
         let lead = first.weekday().num_days_from_sunday() as i64;
         let grid_start = first - ChronoDuration::days(lead);
 
@@ -372,3 +375,5 @@ fn load_all_events(db_path: &Path) -> Vec<DbEvent> {
         category: r.get(4)?, is_local: r.get::<_, Option<i64>>(5)?.is_none(),
     })).map(|rows| rows.flatten().collect()).unwrap_or_default()
 }
+
+

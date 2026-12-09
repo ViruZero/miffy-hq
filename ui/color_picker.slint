@@ -1,0 +1,175 @@
+﻿export component ColorPicker inherits Rectangle {
+    in property <bool> is_night: false;
+    in property <float> hue: 22.0;
+    in property <float> sat: 0.85;
+    in property <float> val: 0.92;
+    in-out property <string> hex_text: "#EB7223";
+    in property <color> pure_hue: #FF5E00;
+    in property <color> selected_color: #EB7223;
+
+    callback set_hsv(float, float, float);
+    callback set_hex(string);
+
+    property <color> bg_box: root.is_night ? #121826 : #FAF5EB;
+    property <color> border_col: root.is_night ? #2E3B56 : #D4C3AC;
+    property <color> text_main: root.is_night ? #F1F5F9 : #2F261F;
+    property <color> text_sub: root.is_night ? #94A3B8 : #6E6053;
+
+    border-radius: 12px;
+    background: root.bg_box;
+    border-width: 1px;
+    border-color: root.border_col;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            alignment: space-between;
+            Text { text: "Classic Miffy Shirt Color"; font-size: 12px; font-weight: 700; color: root.text_main; vertical-alignment: center; }
+            Text { text: "Drag box & hue bar or enter HEX"; font-size: 10px; color: root.text_sub; vertical-alignment: center; }
+        }
+
+        // Left Swatch + Right 2D Saturation / Brightness Gradient Box
+        HorizontalLayout {
+            height: 136px;
+            spacing: 10px;
+
+            Rectangle {
+                width: 96px;
+                border-radius: 10px;
+                background: root.selected_color;
+                border-width: 1.5px;
+                border-color: root.border_col;
+            }
+
+            sv_box := Rectangle {
+                horizontal-stretch: 1;
+                border-radius: 10px;
+                border-width: 1px;
+                border-color: root.border_col;
+                clip: true;
+
+                // White -> Pure Hue (horizontal Saturation)
+                Rectangle {
+                    x: 0px; y: 0px; width: 100%; height: 100%;
+                    background: @linear-gradient(90deg, #FFFFFF 0%, root.pure_hue 100%);
+                }
+                // Transparent -> Black (vertical Brightness/Value)
+                Rectangle {
+                    x: 0px; y: 0px; width: 100%; height: 100%;
+                    background: @linear-gradient(180deg, #00000000 0%, #000000FF 100%);
+                }
+
+                // Selection Reticle
+                Rectangle {
+                    x: clamp(root.sat, 0.0, 1.0) * parent.width - 8px;
+                    y: clamp(1.0 - root.val, 0.0, 1.0) * parent.height - 8px;
+                    width: 16px; height: 16px; border-radius: 8px;
+                    background: root.selected_color;
+                    border-width: 2.5px; border-color: #FFFFFF;
+                }
+
+                TouchArea {
+                    mouse-cursor: pointer;
+                    pointer-event(ev) => {
+                        if ev.kind == PointerEventKind.down {
+                            root.set_hsv(
+                                root.hue,
+                                clamp(self.mouse-x / max(1px, self.width), 0.0, 1.0),
+                                clamp(1.0 - (self.mouse-y / max(1px, self.height)), 0.05, 1.0),
+                            );
+                        }
+                    }
+                    moved => {
+                        if self.pressed {
+                            root.set_hsv(
+                                root.hue,
+                                clamp(self.mouse-x / max(1px, self.width), 0.0, 1.0),
+                                clamp(1.0 - (self.mouse-y / max(1px, self.height)), 0.05, 1.0),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        // Rainbow Hue Slider
+        Rectangle {
+            height: 20px;
+            background: transparent;
+
+            Rectangle {
+                y: 5px; width: 100%; height: 10px; border-radius: 5px;
+                background: @linear-gradient(90deg, #FF0000 0%, #FFFF00 17%, #00FF00 33%, #00FFFF 50%, #0000FF 67%, #FF00FF 83%, #FF0000 100%);
+            }
+
+            Rectangle {
+                x: clamp(root.hue / 360.0, 0.0, 1.0) * (parent.width - 18px);
+                y: 1px; width: 18px; height: 18px; border-radius: 9px;
+                background: root.pure_hue;
+                border-width: 2.5px; border-color: #FFFFFF;
+            }
+
+            TouchArea {
+                mouse-cursor: pointer;
+                pointer-event(ev) => {
+                    if ev.kind == PointerEventKind.down {
+                        root.set_hsv(clamp(self.mouse-x / max(1px, self.width), 0.0, 1.0) * 359.0, root.sat, root.val);
+                    }
+                }
+                moved => {
+                    if self.pressed {
+                        root.set_hsv(clamp(self.mouse-x / max(1px, self.width), 0.0, 1.0) * 359.0, root.sat, root.val);
+                    }
+                }
+            }
+        }
+
+        // HEX Input + Quick Cozy Presets
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: space-between;
+
+            HorizontalLayout {
+                spacing: 6px;
+                Text { text: "HEX"; font-size: 11px; font-weight: 700; color: root.text_sub; vertical-alignment: center; }
+                Rectangle {
+                    width: 106px; height: 30px; border-radius: 7px;
+                    background: root.is_night ? #1B253A : #FFFFFF;
+                    border-width: 1px; border-color: root.border_col;
+                    TextInput {
+                        x: 8px; width: parent.width - 16px; height: parent.height;
+                        vertical-alignment: center; font-size: 12px; font-weight: 700; color: root.text_main;
+                        text <=> root.hex_text;
+                        accepted => { root.set_hex(root.hex_text); }
+                    }
+                }
+                Rectangle {
+                    width: 54px; height: 30px; border-radius: 7px;
+                    background: root.is_night ? #243352 : #E8DAC5;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.set_hex(root.hex_text); } }
+                    Text { text: "Apply"; font-size: 11px; font-weight: 700; color: root.text_main; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                for preset in [
+                    { hex: "#EB7223", col: #EB7223 },
+                    { hex: "#F2A6B8", col: #F2A6B8 },
+                    { hex: "#7FA384", col: #7FA384 },
+                    { hex: "#78A9D6", col: #78A9D6 },
+                    { hex: "#B59CE0", col: #B59CE0 },
+                    { hex: "#F2C94C", col: #F2C94C },
+                    { hex: "#3A3F4B", col: #3A3F4B },
+                ] : Rectangle {
+                    width: 22px; height: 22px; y: 4px; border-radius: 11px;
+                    background: preset.col;
+                    border-width: 1.5px; border-color: root.border_col;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.set_hex(preset.hex); } }
+                }
+            }
+        }
+    }
+}

@@ -3,7 +3,10 @@
 export component AgentsView inherits Rectangle {
     in property <bool> is_night: false;
     in property <[AgentCardItem]> agent_cards: [];
+    in property <bool> can_add_agent: true;
     callback open_agent_chat(int);
+    callback open_wizard();
+    callback open_create_agent();
 
     property <color> bg_panel: root.is_night ? #1A2234 : #F4ECDF;
     property <color> bg_card: root.is_night ? #131A2A : #FBF7F0;
@@ -23,25 +26,57 @@ export component AgentsView inherits Rectangle {
         padding: 16px;
         spacing: 12px;
 
-        HorizontalLayout {
-            alignment: space-between;
-            VerticalLayout {
-                spacing: 2px;
-                Text { text: "Agents & Automated Bots"; font-size: 17px; font-weight: 700; color: root.text_main; }
-                Text {
-                    text: "Local Hermes Agents (Developer · Hermes · Artist)  →  Windows PC   |   Oracle VPS Bots (TrackerPro · Kalshi v2)";
-                    font-size: 11px;
-                    color: root.text_sub;
+        // Locked header height eliminates the vertical gap above the cards
+        Rectangle {
+            height: 44px;
+            vertical-stretch: 0;
+            background: transparent;
+
+            HorizontalLayout {
+                alignment: space-between;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    Text { text: "Agents & Connected Bots"; font-size: 17px; font-weight: 700; color: root.text_main; }
+                    Text {
+                        text: root.agent_cards.length + " active room(s)  •  Local AI agents & remote server monitors";
+                        font-size: 11px; color: root.text_sub;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        height: 34px; y: 5px; border-radius: 9px;
+                        background: root.can_add_agent ? root.accent : root.bg_pill;
+                        TouchArea { mouse-cursor: pointer; clicked => { root.open_create_agent(); } }
+                        HorizontalLayout {
+                            padding-left: 14px; padding-right: 14px;
+                            Text { text: "+ Create AI Agent"; font-size: 12px; font-weight: 700; color: #FFFFFF; vertical-alignment: center; }
+                        }
+                    }
+                    Rectangle {
+                        height: 34px; y: 5px; border-radius: 9px;
+                        background: root.bg_card; border-width: 1px; border-color: root.border_tint;
+                        TouchArea { mouse-cursor: pointer; clicked => { root.open_wizard(); } }
+                        HorizontalLayout {
+                            padding-left: 14px; padding-right: 14px;
+                            Text { text: "+ Connect Agent / Server"; font-size: 12px; font-weight: 700; color: root.text_main; vertical-alignment: center; }
+                        }
+                    }
                 }
             }
         }
+
+        Rectangle { height: 1px; vertical-stretch: 0; background: root.border_tint; }
 
         Flickable {
             vertical-stretch: 1;
             content-height: card_list.preferred-height + 16px;
             card_list := VerticalLayout {
+                x: 0px; y: 0px;
                 width: parent.width;
-                spacing: 12px;
+                spacing: 10px;
+                alignment: start;
 
                 for agent in root.agent_cards : Rectangle {
                     border-radius: 12px;
@@ -50,25 +85,20 @@ export component AgentsView inherits Rectangle {
                     border-color: root.border_tint;
 
                     HorizontalLayout {
-                        padding: 16px;
-                        spacing: 16px;
+                        padding: 14px;
+                        spacing: 14px;
 
-                        // Sprite Tile
                         Rectangle {
-                            width: 72px;
-                            height: 72px;
-                            border-radius: 12px;
-                            background: root.bg_pill;
-                            border-width: 1px;
-                            border-color: root.border_tint;
+                            width: 68px; height: 68px; border-radius: 14px;
+                            background: root.bg_pill; border-width: 1.5px; border-color: root.border_tint;
+                            clip: true;
                             if agent.has_sprite : Image {
-                                x: 4px; y: 4px; width: 64px; height: 64px;
+                                width: 100%; height: 100%;
                                 source: agent.sprite;
-                                image-fit: contain;
+                                image-fit: cover;
                             }
                         }
 
-                        // Agent Details
                         VerticalLayout {
                             horizontal-stretch: 1;
                             spacing: 6px;
@@ -76,30 +106,21 @@ export component AgentsView inherits Rectangle {
                             HorizontalLayout {
                                 alignment: space-between;
                                 HorizontalLayout {
-                                    spacing: 8px;
-                                    alignment: start;
+                                    spacing: 8px; alignment: start;
                                     Text {
-                                        text: agent.name;
-                                        font-size: 15px;
-                                        font-weight: 700;
-                                        color: root.is_night ? #F3D58D : agent.accent;
-                                        vertical-alignment: center;
+                                        text: agent.name; font-size: 15px; font-weight: 700;
+                                        color: root.is_night ? #F3D58D : agent.accent; vertical-alignment: center;
                                     }
                                     Text {
                                         text: agent.role + "  •  " + agent.room;
-                                        font-size: 12px;
-                                        color: root.text_sub;
-                                        vertical-alignment: center;
+                                        font-size: 12px; color: root.text_sub; vertical-alignment: center;
                                     }
                                 }
 
                                 Rectangle {
-                                    height: 28px;
-                                    border-radius: 7px;
-                                    background: root.bg_pill;
-                                    border-width: 1px;
-                                    border-color: root.border_tint;
-                                    TouchArea { clicked => { root.open_agent_chat(agent.idx); } }
+                                    height: 28px; border-radius: 8px;
+                                    background: root.bg_pill; border-width: 1px; border-color: root.border_tint;
+                                    TouchArea { mouse-cursor: pointer; clicked => { root.open_agent_chat(agent.idx); } }
                                     HorizontalLayout {
                                         padding-left: 12px; padding-right: 12px;
                                         Text { text: "Open Chat"; font-size: 11px; font-weight: 700; color: root.text_main; vertical-alignment: center; }
@@ -107,22 +128,17 @@ export component AgentsView inherits Rectangle {
                                 }
                             }
 
-                            // Model + Schedule + Status Pills
                             HorizontalLayout {
-                                spacing: 8px;
-                                alignment: start;
-
+                                spacing: 8px; alignment: start;
                                 Rectangle {
-                                    height: 22px; border-radius: 11px;
-                                    background: root.bg_pill; border-width: 1px; border-color: root.border_tint;
+                                    height: 22px; border-radius: 11px; background: root.bg_pill; border-width: 1px; border-color: root.border_tint;
                                     HorizontalLayout {
                                         padding-left: 10px; padding-right: 10px;
                                         Text { text: "model: " + agent.model_name; font-size: 10px; font-weight: 700; color: root.accent; vertical-alignment: center; }
                                     }
                                 }
                                 Rectangle {
-                                    height: 22px; border-radius: 11px;
-                                    background: root.bg_pill;
+                                    height: 22px; border-radius: 11px; background: root.bg_pill;
                                     HorizontalLayout {
                                         padding-left: 10px; padding-right: 10px;
                                         Text { text: agent.schedule; font-size: 10px; font-weight: 600; color: root.text_sub; vertical-alignment: center; }
@@ -137,27 +153,15 @@ export component AgentsView inherits Rectangle {
                                     HorizontalLayout {
                                         padding-left: 10px; padding-right: 10px;
                                         Text {
-                                            text: agent.status;
-                                            font-size: 10px; font-weight: 700; vertical-alignment: center;
+                                            text: agent.status; font-size: 10px; font-weight: 700; vertical-alignment: center;
                                             color: (agent.status == "ACTIVE" || agent.status == "ALERT" || agent.status == "WAKING") ? #FFFFFF : root.text_sub;
                                         }
                                     }
                                 }
                             }
 
-                            Text {
-                                text: agent.description;
-                                font-size: 12px;
-                                color: root.text_main;
-                                wrap: word-wrap;
-                            }
-
-                            Text {
-                                text: agent.pipeline_note;
-                                font-size: 11px;
-                                font-weight: 600;
-                                color: root.accent;
-                            }
+                            Text { text: agent.description; font-size: 12px; color: root.text_main; wrap: word-wrap; }
+                            Text { text: agent.pipeline_note; font-size: 11px; font-weight: 600; color: root.accent; }
                         }
                     }
                 }
@@ -165,3 +169,5 @@ export component AgentsView inherits Rectangle {
         }
     }
 }
+
+

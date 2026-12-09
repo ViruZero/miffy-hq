@@ -5,6 +5,47 @@ use std::collections::HashMap;
 use std::path::Path;
 
 pub const MAX_AGENTS: usize = 6;
+pub const DEFAULT_GROQ_MODEL: &str = "openai/gpt-oss-120b";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProfileConfig {
+    pub display_name: String,
+    pub avatar_file: String,
+    pub onboarding_complete: bool,
+}
+
+impl Default for ProfileConfig {
+    fn default() -> Self {
+        Self {
+            display_name: "You".to_string(),
+            avatar_file: "user_1.png".to_string(),
+            onboarding_complete: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AssistantConfig {
+    pub provider: String, // "groq", "ollama", "hermes"
+    pub groq_api_key: String,
+    pub groq_model: String,
+    pub ollama_url: String,
+    pub ollama_model: String,
+}
+
+impl Default for AssistantConfig {
+    fn default() -> Self {
+        Self {
+            provider: "groq".to_string(),
+            groq_api_key: String::new(),
+            groq_model: DEFAULT_GROQ_MODEL.to_string(),
+            ollama_url: "http://127.0.0.1:11434/v1".to_string(),
+            ollama_model: "llama3.2".to_string(),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -13,7 +54,15 @@ pub struct AgentConfig {
     pub name: String,
     pub room: String,
     pub role: String,
-    pub kind: String, // "hermes", "trackerpro", "kalshi"
+    pub kind: String, // "builtin", "hermes", "openclaw", "ollama", "ssh_server", "trackerpro", "kalshi"
+    pub persona: String,
+    pub endpoint_url: String,
+    pub api_key: String,
+    pub model_name: String,
+    pub ssh_host: String,
+    pub ssh_key_path: String,
+    pub service_name: String,
+    pub log_path: String,
 }
 
 impl Default for AgentConfig {
@@ -22,52 +71,51 @@ impl Default for AgentConfig {
             id: "agent_custom".to_string(),
             name: "Companion".to_string(),
             room: "Study Corner".to_string(),
-            role: "Local Hermes Agent".to_string(),
-            kind: "hermes".to_string(),
+            role: "Lifestyle AI Companion".to_string(),
+            kind: "builtin".to_string(),
+            persona: String::new(),
+            endpoint_url: String::new(),
+            api_key: String::new(),
+            model_name: String::new(),
+            ssh_host: String::new(),
+            ssh_key_path: String::new(),
+            service_name: String::new(),
+            log_path: String::new(),
         }
     }
-}
-
-pub fn default_agents() -> Vec<AgentConfig> {
-    vec![
-        AgentConfig { id: "developer".into(),  name: "Developer".into(),  room: "Coding Lab".into(),          role: "Local Hermes Agent".into(), kind: "hermes".into() },
-        AgentConfig { id: "hermes".into(),     name: "Hermes".into(),     room: "Server Room".into(),         role: "Orchestrator Agent".into(), kind: "hermes".into() },
-        AgentConfig { id: "kalshi".into(),     name: "Kalshi v2".into(),  room: "Weather Observatory".into(), role: "Oracle VPS Bot".into(),     kind: "kalshi".into() },
-        AgentConfig { id: "trackerpro".into(), name: "TrackerPro".into(), room: "Price Tracking Desk".into(), role: "Oracle VPS Bot".into(),     kind: "trackerpro".into() },
-        AgentConfig { id: "artist".into(),     name: "Artist".into(),     room: "Cozy Cafe Breakroom".into(), role: "Creative Agent".into(),     kind: "hermes".into() },
-    ]
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppConfig {
+    pub assistant: AssistantConfig,
+    pub profile: ProfileConfig,
     pub window: WindowConfig,
     pub theme: ThemeConfig,
     pub hermes: HermesConfig,
     pub vps: VpsConfig,
     pub visuals: VisualsConfig,
-    #[serde(default = "default_agents")]
+    #[serde(default)]
     pub agents: Vec<AgentConfig>,
 }
 
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
+            assistant: AssistantConfig::default(),
+            profile: ProfileConfig::default(),
             window: WindowConfig::default(),
             theme: ThemeConfig::default(),
             hermes: HermesConfig::default(),
             vps: VpsConfig::default(),
             visuals: VisualsConfig::default(),
-            agents: default_agents(),
+            agents: Vec::new(),
         }
     }
 }
 
 impl AppConfig {
     pub fn sanitize_agents(&mut self) {
-        if self.agents.is_empty() {
-            self.agents = default_agents();
-        }
         self.agents.truncate(MAX_AGENTS);
     }
 }
@@ -154,6 +202,8 @@ impl Default for VpsConfig {
 pub struct VisualsConfig {
     pub bot_packs: HashMap<String, String>,
     pub default_shirt_hue: f32,
+    pub default_shirt_sat: f32,
+    pub default_shirt_val: f32,
 }
 
 impl Default for VisualsConfig {
@@ -164,7 +214,12 @@ impl Default for VisualsConfig {
         bot_packs.insert("artist".to_string(), "artist".to_string());
         bot_packs.insert("trackerpro".to_string(), "tracker".to_string());
         bot_packs.insert("kalshi".to_string(), "weather".to_string());
-        Self { bot_packs, default_shirt_hue: 22.0 }
+        Self {
+            bot_packs,
+            default_shirt_hue: 22.0,
+            default_shirt_sat: 0.85,
+            default_shirt_val: 0.92,
+        }
     }
 }
 
@@ -176,13 +231,26 @@ impl VisualsConfig {
             .filter(|s| !s.trim().is_empty())
             .unwrap_or_else(|| "default".to_string())
     }
+
+    pub fn shirt_hsv(&self) -> (f32, f32, f32) {
+        (
+            self.default_shirt_hue.rem_euclid(360.0),
+            self.default_shirt_sat.clamp(0.0, 1.0),
+            self.default_shirt_val.clamp(0.05, 1.0),
+        )
+    }
 }
 
 pub fn load_or_create_config(path: &Path) -> AppConfig {
     if let Ok(raw) = std::fs::read_to_string(path) {
         if let Ok(mut cfg) = toml::from_str::<AppConfig>(&raw) {
             cfg.sanitize_agents();
-            if !raw.contains("[[agents]]") || !raw.contains("[visuals]") {
+            if !cfg.profile.onboarding_complete && !cfg.agents.is_empty() && !cfg.assistant.groq_api_key.trim().is_empty() {
+                cfg.profile.onboarding_complete = true;
+            }
+            // Auto-migrate deprecated free-tier Groq model IDs
+            if matches!(cfg.assistant.groq_model.trim(), "" | "llama-3.3-70b-versatile" | "llama-3.1-8b-instant") {
+                cfg.assistant.groq_model = DEFAULT_GROQ_MODEL.to_string();
                 save_config(&cfg, path);
             }
             return cfg;
@@ -234,10 +302,11 @@ mod tests {
     #[test]
     fn test_agent_roster_defaults_and_cap() {
         let mut cfg = AppConfig::default();
-        assert_eq!(cfg.agents.len(), 5);
-        cfg.agents.push(AgentConfig::default());
-        cfg.agents.push(AgentConfig::default());
+        assert_eq!(cfg.agents.len(), 0);
+        for _ in 0..8 { cfg.agents.push(AgentConfig::default()); }
         cfg.sanitize_agents();
         assert_eq!(cfg.agents.len(), MAX_AGENTS);
+        assert_eq!(cfg.assistant.groq_model, DEFAULT_GROQ_MODEL);
     }
 }
+

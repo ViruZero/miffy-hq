@@ -2,7 +2,7 @@
     bot_idx: int, id: string, name: string, room: string, role: string, status: string,
     last_run: string, next_run: string, accent: color, is_hermes: bool,
     pack_id: string,
-    has_sprite: bool, sprite: image,
+    has_avatar: bool, avatar: image, has_sprite: bool, sprite: image,
     has_room_bg: bool, room_bg: image,
     pos_x_frac: float, pos_y_frac: float,
     scale_frac: float, hop_frac: float, sway_frac: float,
@@ -76,6 +76,27 @@ export struct StickyEdgeItem {
     cx2: float, cy2: float, x2: float, y2: float, mx: float, my: float,
 }
 
-export struct ChatMsg { sender: string, text: string, is_user: bool }
+export struct ChatMsg { sender: string, text: string, is_user: bool, thought: string, is_alert: bool }
 
 
+
+
+
+export struct PackOptionItem {
+    pack_id: string, label: string, selected: bool, has_avatar: bool, avatar: image,
+}
+
+export struct UserAvatarOption {
+    filename: string, selected: bool, has_img: bool, img: image,
+}
+
+export struct ConnectionDraft {
+    kind: string, name: string, room: string, pack: string,
+    endpoint_url: string, api_key: string, model_name: string,
+    ssh_host: string, ssh_key_path: string, service_name: string, log_path: string,
+}
+
+export struct NotebookItem { id: int, title: string, selected: bool }
+export struct NbSourceItem { id: int, title: string, preview: string, enabled: bool }
+export struct NbChatItem { sender: string, text: string, is_user: bool }
+export struct NbNoteItem { id: int, title: string, has_diagram: bool, selected: bool }

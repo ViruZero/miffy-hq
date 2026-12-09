@@ -357,7 +357,7 @@ impl HermesManager {
         format!("{}/health", base.trim_end_matches("/v1"))
     }
 
-    fn push_bot_message(&self, bot_id: &str, bot_name: &str, text: &str) {
+    pub fn push_bot_message(&self, bot_id: &str, bot_name: &str, text: &str) {
         let mut g = self.inner.lock().unwrap();
         g.display_histories
             .entry(bot_id.to_string())
@@ -518,3 +518,5 @@ mod tests {
         assert!(prompt.contains("Local PC unreachable"));
     }
 }
+
+

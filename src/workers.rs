@@ -1,11 +1,13 @@
 ﻿use crate::app_state::{agent_meta_by_index, apply_agents_and_logs, apply_bots_to_ui, to_slint_chat, SharedBotUiState};
 use crate::bots_ssh;
 use crate::config::{self, AppConfig};
+use crate::connections;
 use crate::hermes_manager::HermesManager;
 use crate::sysmon::SysMonitor;
 use crate::task_mgr;
 use crate::{MainWindow, ProcessItem};
 use slint::{ModelRc, SharedString, VecModel, Weak};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -35,6 +37,16 @@ pub fn spawn_end_process(ui_weak: Weak<MainWindow>, pid: u32, name: String, forc
     });
 }
 
+fn poll_all_custom_ssh(cfg: &AppConfig) -> HashMap<String, connections::CustomSshStatus> {
+    let mut map = HashMap::new();
+    for ag in &cfg.agents {
+        if ag.kind == "ssh_server" {
+            map.insert(ag.id.clone(), connections::poll_custom_ssh_agent(ag));
+        }
+    }
+    map
+}
+
 pub fn spawn_vps_poll_once(
     ui_weak: Weak<MainWindow>, cfg_path: PathBuf,
     cfg: Arc<Mutex<AppConfig>>, bots_state: Arc<Mutex<SharedBotUiState>>,
@@ -42,8 +54,14 @@ pub fn spawn_vps_poll_once(
     std::thread::spawn(move || {
         let live_cfg = config::load_or_create_config(&cfg_path);
         let snap = bots_ssh::poll_vps(&live_cfg.vps);
-        let updated = { let mut st = bots_state.lock().unwrap(); st.vps = snap; st.clone() };
         let snap_cfg = cfg.lock().unwrap().clone();
+        let custom_map = poll_all_custom_ssh(&snap_cfg);
+        let updated = {
+            let mut st = bots_state.lock().unwrap();
+            st.vps = snap;
+            st.custom_ssh = custom_map;
+            st.clone()
+        };
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(u) = ui_weak.upgrade() {
                 u.set_vps_status(SharedString::from(updated.vps.connection_note.clone()));
@@ -99,12 +117,16 @@ pub fn spawn_vps_poller(
             let live_cfg = config::load_or_create_config(&cfg_path);
             let interval = live_cfg.vps.poll_interval_seconds.max(10);
             let snap = bots_ssh::poll_vps(&live_cfg.vps);
+            let snap_cfg = cfg.lock().unwrap().clone();
+            let custom_map = poll_all_custom_ssh(&snap_cfg);
             let (changed, updated) = {
                 let mut st = bots_state.lock().unwrap();
-                let diff = st.vps != snap; st.vps = snap; (diff, st.clone())
+                let diff = st.vps != snap || st.custom_ssh != custom_map;
+                st.vps = snap;
+                st.custom_ssh = custom_map;
+                (diff, st.clone())
             };
             if changed {
-                let snap_cfg = cfg.lock().unwrap().clone();
                 let weak = ui_weak.clone();
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(u) = weak.upgrade() {

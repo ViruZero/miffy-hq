@@ -2,6 +2,7 @@
     in property <string> label;
     in property <string> subtitle: "";
     in property <string> badge: "";
+    in property <bool> badge_urgent: false;
     in property <bool> active: false;
     in property <bool> is_night: false;
     callback clicked();
@@ -11,10 +12,10 @@
     property <color> text_main: root.is_night ? #F1F5F9 : #2F261F;
     property <color> text_sub: root.is_night ? #94A3B8 : #7A6C5E;
 
-    height: root.subtitle == "" ? 36px : 48px;
+    height: root.subtitle == "" ? 35px : 46px;
     border-radius: 9px;
     background: root.active ? root.bg_active : transparent;
-    TouchArea { clicked => { root.clicked(); } }
+    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 
     HorizontalLayout {
         padding-left: 12px; padding-right: 10px; spacing: 8px; alignment: space-between;
@@ -25,13 +26,10 @@
         }
         if root.badge != "" : Rectangle {
             height: 20px; y: (parent.height - self.height) / 2; border-radius: 10px;
-            background: root.badge == "LIVE" ? root.accent : (root.is_night ? #1A2234 : #FBF7F0);
+            background: root.badge_urgent ? #DC4453 : root.accent;
             HorizontalLayout {
-                padding-left: 7px; padding-right: 7px;
-                Text {
-                    text: root.badge; font-size: 9px; font-weight: 700; vertical-alignment: center;
-                    color: root.badge == "LIVE" ? #FFFFFF : root.text_sub;
-                }
+                padding-left: 8px; padding-right: 8px;
+                Text { text: root.badge; font-size: 9px; font-weight: 700; color: #FFFFFF; vertical-alignment: center; }
             }
         }
     }
@@ -45,8 +43,18 @@ export component LeftSidebar inherits Rectangle {
     in property <string> ram_pill: "RAM 0/0 GB";
     in property <string> gpu_pill: "GPU N/A";
 
+    in property <string> user_name: "You";
+    in property <string> user_initial: "Y";
+    in property <bool> has_user_avatar: false;
+    in property <image> user_avatar;
+    in property <bool> study_running: false;
+    in property <int> cal_today_count: 0;
+    in property <int> tasks_open_count: 0;
+    in property <int> exams_count: 0;
+
     callback close_sidebar();
     callback select_view(int);
+    callback open_settings_tab(int);
 
     property <color> bg_panel: root.is_night ? #1B2437 : #F6EFE4;
     property <color> bg_card: root.is_night ? #131A29 : #ECE1D0;
@@ -60,14 +68,16 @@ export component LeftSidebar inherits Rectangle {
     VerticalLayout {
         padding: 14px; spacing: 8px; alignment: space-between;
 
+        // TOP & MAIN NAVIGATION
         VerticalLayout {
             spacing: 6px;
+
             HorizontalLayout {
-                alignment: space-between;
-                Text { text: "Workspace"; font-size: 15px; font-weight: 700; color: root.text_main; vertical-alignment: center; }
+                height: 34px; alignment: space-between;
+                Text { text: "Miffy HQ"; font-size: 15px; font-weight: 700; color: root.text_main; vertical-alignment: center; }
                 Rectangle {
-                    width: 28px; height: 28px; border-radius: 7px; background: root.bg_card;
-                    TouchArea { clicked => { root.close_sidebar(); } }
+                    width: 28px; height: 28px; y: 3px; border-radius: 7px; background: root.bg_card;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.close_sidebar(); } }
                     Text { text: "X"; font-size: 11px; font-weight: 700; color: root.text_main; horizontal-alignment: center; vertical-alignment: center; }
                 }
             }
@@ -75,20 +85,28 @@ export component LeftSidebar inherits Rectangle {
             Text { text: "FOCUS & PLANNER"; font-size: 10px; font-weight: 700; color: root.text_sub; }
 
             SidebarItem {
-                label: "Study Timer"; subtitle: "Pomodoro · Spotify & YouTube"; badge: "LIVE";
+                label: "Study Timer"; subtitle: "Pomodoro · Focus Audio";
+                badge: root.study_running ? "ON" : "";
                 active: root.active_view == 5; is_night: root.is_night; clicked => { root.select_view(5); }
             }
             SidebarItem {
-                label: "Calendar"; subtitle: "Google · Apple · Outlook · Canvas"; badge: "LIVE";
+                label: "Calendar"; subtitle: "Google · Apple · Outlook · Canvas";
+                badge: root.cal_today_count > 0 ? root.cal_today_count : "";
                 active: root.active_view == 6; is_night: root.is_night; clicked => { root.select_view(6); }
             }
             SidebarItem {
-                label: "Task List"; subtitle: "Today · Upcoming · Exam Radar"; badge: "LIVE";
+                label: "Task List"; subtitle: "Today · Upcoming · Exam Radar";
+                badge: root.exams_count > 0 ? (root.exams_count + " exam") : (root.tasks_open_count > 0 ? root.tasks_open_count : "");
+                badge_urgent: root.exams_count > 0;
                 active: root.active_view == 7; is_night: root.is_night; clicked => { root.select_view(7); }
             }
             SidebarItem {
-                label: "Sticky Wall"; subtitle: "Project Roadmap Canvas"; badge: "LIVE";
+                label: "Sticky Wall"; subtitle: "Project Roadmap Canvas";
                 active: root.active_view == 8; is_night: root.is_night; clicked => { root.select_view(8); }
+            }
+            SidebarItem {
+                label: "Notebook"; subtitle: "Sources · Groq AI · Picture Problems";
+                active: root.active_view == 9; is_night: root.is_night; clicked => { root.select_view(9); }
             }
 
             Rectangle { height: 1px; background: root.border_tint; }
@@ -98,26 +116,70 @@ export component LeftSidebar inherits Rectangle {
             SidebarItem { label: "Agents"; active: root.active_view == 1; is_night: root.is_night; clicked => { root.select_view(1); } }
             SidebarItem { label: "Logs"; active: root.active_view == 2; is_night: root.is_night; clicked => { root.select_view(2); } }
             SidebarItem { label: "Task Manager"; active: root.active_view == 3; is_night: root.is_night; clicked => { root.select_view(3); } }
-            SidebarItem { label: "Settings"; active: root.active_view == 4; is_night: root.is_night; clicked => { root.select_view(4); } }
         }
 
-        Rectangle {
-            border-radius: 10px; background: root.bg_card; border-width: 1px; border-color: root.border_tint;
-            TouchArea { clicked => { root.select_view(3); } }
-            VerticalLayout {
-                padding: 10px; spacing: 4px;
-                HorizontalLayout {
-                    alignment: space-between;
-                    Text { text: "Local PC"; font-size: 11px; font-weight: 700; color: root.accent; }
-                    Text { text: root.clock_text; font-size: 11px; font-weight: 700; color: root.text_main; }
+        // BOTTOM FOOTER: Compact Local PC Strip + Gemini-Style Profile Bar
+        VerticalLayout {
+            spacing: 8px;
+
+            Rectangle {
+                border-radius: 10px; background: root.bg_card; border-width: 1px; border-color: root.border_tint;
+                TouchArea { mouse-cursor: pointer; clicked => { root.select_view(3); } }
+                VerticalLayout {
+                    padding: 9px; spacing: 3px;
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: "Local PC"; font-size: 10px; font-weight: 700; color: root.accent; }
+                        Text { text: root.clock_text; font-size: 10px; font-weight: 700; color: root.text_main; }
+                    }
+                    Text { text: root.cpu_pill + "  •  " + root.ram_pill; font-size: 10px; color: root.text_main; }
+                    Text { text: root.gpu_pill; font-size: 10px; color: root.text_sub; }
                 }
-                Text { text: root.cpu_pill + "   •   " + root.ram_pill; font-size: 11px; color: root.text_main; }
-                Text { text: root.gpu_pill; font-size: 11px; color: root.text_sub; }
-                Text { text: "Open Task Manager →"; font-size: 10px; color: root.accent; }
+            }
+
+            Rectangle { height: 1px; background: root.border_tint; }
+
+            // Gemini-Style Bottom Profile Row (Avatar + Name left | Settings Sliders right)
+            HorizontalLayout {
+                height: 44px;
+                spacing: 8px;
+                alignment: space-between;
+
+                Rectangle {
+                    horizontal-stretch: 1; border-radius: 10px; background: transparent;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.open_settings_tab(1); } }
+
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Rectangle {
+                            width: 36px; height: 36px; y: 4px; border-radius: 18px;
+                            background: root.accent; border-width: 1.5px; border-color: root.border_tint; clip: true;
+                            if root.has_user_avatar : Image { width: 100%; height: 100%; source: root.user_avatar; image-fit: cover; }
+                            if !root.has_user_avatar : Text { text: root.user_initial; font-size: 14px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                        VerticalLayout {
+                            alignment: center; spacing: 1px;
+                            Text { text: root.user_name; font-size: 13px; font-weight: 700; color: root.text_main; overflow: elide; }
+                            Text { text: "Local Profile"; font-size: 10px; color: root.text_sub; }
+                        }
+                    }
+                }
+
+                // Crisp Settings Sliders Icon Button (opens Miffy Studio / Settings)
+                Rectangle {
+                    width: 34px; height: 34px; y: 5px; border-radius: 9px;
+                    background: root.active_view == 4 ? root.accent : root.bg_card;
+                    border-width: 1px; border-color: root.border_tint;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.open_settings_tab(0); } }
+
+                    // Clean 2-slider geometric icon
+                    Rectangle { x: 8px; y: 12px; width: 18px; height: 2px; border-radius: 1px; background: root.active_view == 4 ? #FFFFFF : root.text_main; }
+                    Rectangle { x: 12px; y: 10px; width: 6px; height: 6px; border-radius: 3px; background: root.active_view == 4 ? #FFFFFF : root.accent; }
+                    Rectangle { x: 8px; y: 20px; width: 18px; height: 2px; border-radius: 1px; background: root.active_view == 4 ? #FFFFFF : root.text_main; }
+                    Rectangle { x: 18px; y: 18px; width: 6px; height: 6px; border-radius: 3px; background: root.active_view == 4 ? #FFFFFF : root.accent; }
+                }
             }
         }
     }
 }
-
-
 

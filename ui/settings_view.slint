@@ -1,6 +1,7 @@
-﻿import { PackRow } from "types.slint";
+﻿import { PackOptionItem, PackRow, UserAvatarOption } from "types.slint";
+import { ColorPicker } from "color_picker.slint";
 
-component SettingsBtn inherits Rectangle {
+component ToggleBtn inherits Rectangle {
     in property <string> label;
     in property <bool> active: false;
     in property <color> bg_idle;
@@ -9,44 +10,70 @@ component SettingsBtn inherits Rectangle {
     in property <color> text_idle;
     callback clicked();
 
-    height: 36px; border-radius: 8px;
+    height: 32px; border-radius: 8px;
     background: root.active ? root.accent : root.bg_idle;
-    border-width: 1px; border-color: root.border_col;
-    TouchArea { clicked => { root.clicked(); } }
+    border-width: 1px; border-color: root.active ? root.accent : root.border_col;
+    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+
     HorizontalLayout {
         padding-left: 14px; padding-right: 14px;
-        Text {
-            text: root.label; font-size: 12px; font-weight: 700; vertical-alignment: center;
-            color: root.active ? #FFFFFF : root.text_idle;
-        }
+        Text { text: root.label; font-size: 12px; font-weight: 700; color: root.active ? #FFFFFF : root.text_idle; vertical-alignment: center; }
     }
-}
-
-component HueSwatch inherits Rectangle {
-    in property <float> hue;
-    in property <color> swatch_color;
-    in property <bool> selected;
-    callback picked(float);
-
-    width: 24px; height: 24px; border-radius: 12px;
-    background: root.swatch_color;
-    border-width: root.selected ? 2.5px : 1.5px;
-    border-color: root.selected ? #FFFFFF : #2B2B2B;
-    TouchArea { clicked => { root.picked(root.hue); } }
 }
 
 export component SettingsView inherits Rectangle {
     in property <bool> is_night: false;
+    in-out property <int> active_tab: 0; // 0=Miffy Studio, 1=Profile, 2=Connections, 3=System
+
     in property <bool> auto_theme: true;
     in property <bool> start_at_login: false;
     in property <bool> pin_awake: false;
-    in property <float> shirt_hue: 22.0;
     in property <string> monitor_info: "";
     in property <string> vps_status: "";
     in property <string> assets_status: "";
-    in property <[PackRow]> pack_rows: [];
+
+    // Miffy Studio state
     in property <int> agent_count: 5;
     in property <bool> can_add_agent: true;
+    in property <[PackRow]> pack_rows: [];
+    in property <int> studio_agent_idx: 0;
+    in property <string> studio_agent_id: "developer";
+    in-out property <string> studio_agent_name: "Developer";
+    in-out property <string> studio_agent_room: "Coding Lab";
+    in property <string> studio_pack_name: "coder";
+    in property <bool> studio_is_default_pack: false;
+    in property <bool> studio_can_remove: true;
+    in property <bool> studio_has_room: false;
+    in property <image> studio_room_preview;
+    in property <bool> studio_has_avatar: false;
+    in property <image> studio_avatar_preview;
+    in property <[PackOptionItem]> studio_pack_options: [];
+
+    // Default Miffy 2D HSV + HEX color state
+    in property <float> shirt_hue: 22.0;
+    in property <float> shirt_sat: 0.85;
+    in property <float> shirt_val: 0.92;
+    in-out property <string> shirt_hex: "#EB7223";
+    in property <color> shirt_pure_hue: #FF5E00;
+    in property <color> shirt_color: #EB7223;
+
+    // Local Profile state
+    in-out property <string> user_name: "You";
+    in property <string> user_initial: "Y";
+    in property <bool> has_user_avatar: false;
+    in property <image> user_avatar;
+    in property <[UserAvatarOption]> user_avatar_options: [];
+    in property <string> profile_status: "";
+
+    // Built-in AI state
+    in-out property <string> ai_provider: "groq";
+    in-out property <string> ai_groq_key: "";
+    in-out property <string> ai_groq_model: "openai/gpt-oss-120b";
+    in-out property <string> ai_ollama_url: "http://127.0.0.1:11434/v1";
+    in-out property <string> ai_ollama_model: "llama3.2";
+    in property <string> ai_status: "";
+    in-out property <string> vps_ssh_host: "";
+    in-out property <string> vps_ssh_key: "";
 
     callback toggle_auto_theme();
     callback toggle_startup();
@@ -54,146 +81,480 @@ export component SettingsView inherits Rectangle {
     callback snap_top_monitor();
     callback poll_vps_now();
     callback reload_assets();
-    callback cycle_pack(string, int);
-    callback set_shirt_hue(float);
+    callback studio_select_agent(int);
+    callback studio_set_pack(string);
+    callback studio_rename_agent(string, string);
     callback add_agent();
     callback remove_agent(string);
+    callback set_shirt_hsv(float, float, float);
+    callback set_shirt_hex(string);
+    callback set_user_name(string);
+    callback select_user_avatar(string);
+    callback import_user_avatar();
+    callback save_ai_config(string, string, string, string, string);
+    callback save_vps_config(string, string);
+    callback open_wizard();
+    callback open_create_agent();
+    callback replay_splash();
 
-    property <color> bg_primary: root.is_night ? #141A29 : #FAF5EB;
-    property <color> bg_panel: root.is_night ? #1D2538 : #EEDCC6;
-    property <color> bg_card: root.is_night ? #232D44 : #F4E9DA;
-    property <color> border_col: root.is_night ? #2E3A54 : #C8A882;
-    property <color> text_primary: root.is_night ? #F1F5F9 : #3A2E25;
-    property <color> text_muted: root.is_night ? #94A3B8 : #6E5D4F;
-    property <color> accent_col: root.is_night ? #E89B4C : #7FA384;
+    property <color> bg_panel: root.is_night ? #1A2234 : #F4ECDF;
+    property <color> bg_card: root.is_night ? #121826 : #FBF7F0;
+    property <color> bg_pill: root.is_night ? #222C44 : #EAE0CF;
+    property <color> border_col: root.is_night ? #2C3852 : #D8C9B4;
+    property <color> text_main: root.is_night ? #F1F5F9 : #2F261F;
+    property <color> text_sub: root.is_night ? #94A3B8 : #6E6053;
+    property <color> accent: root.is_night ? #E89B4C : #7FA384;
 
-    border-radius: 12px; background: root.bg_panel; border-width: 1.5px; border-color: root.border_col; clip: true;
+    border-radius: 12px; background: root.bg_panel; border-width: 1px; border-color: root.border_col; clip: true;
 
-    Flickable {
-        content-height: settings_col.preferred-height + 24px;
-        settings_col := VerticalLayout {
-            width: parent.width; padding: 20px; spacing: 14px; alignment: start;
-            Text { text: "Miffy HQ Settings"; font-size: 18px; font-weight: 700; color: root.text_primary; }
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 14px;
 
-            HorizontalLayout {
-                spacing: 12px;
-                SettingsBtn {
-                    label: root.auto_theme ? "Auto Day/Night (07:00-19:00): ON" : "Auto Day/Night: OFF";
-                    active: root.auto_theme; bg_idle: root.bg_primary; accent: root.accent_col;
-                    border_col: root.border_col; text_idle: root.text_primary; clicked => { root.toggle_auto_theme(); }
-                }
-                SettingsBtn {
-                    label: root.start_at_login ? "Launch with Windows: ON" : "Launch with Windows: OFF";
-                    active: root.start_at_login; bg_idle: root.bg_primary; accent: root.accent_col;
-                    border_col: root.border_col; text_idle: root.text_primary; clicked => { root.toggle_startup(); }
-                }
-                SettingsBtn {
-                    label: root.pin_awake ? "Pin Hermes Awake: ON" : "Pin Hermes Awake: OFF (5m sleep)";
-                    active: root.pin_awake; bg_idle: root.bg_primary; accent: root.accent_col;
-                    border_col: root.border_col; text_idle: root.text_primary; clicked => { root.toggle_pin_awake(); }
-                }
-                SettingsBtn {
-                    label: "Snap to Top Monitor Now";
-                    bg_idle: root.bg_primary; accent: root.accent_col;
-                    border_col: root.border_col; text_idle: root.text_primary; clicked => { root.snap_top_monitor(); }
-                }
-            }
+        // LEFT SETTINGS NAVIGATION RAIL
+        Rectangle {
+            width: 196px; border-radius: 12px; background: root.bg_card; border-width: 1px; border-color: root.border_col;
+            VerticalLayout {
+                padding: 12px; spacing: 6px; alignment: start;
+                Text { text: "Settings"; font-size: 16px; font-weight: 700; color: root.text_main; }
+                Rectangle { height: 6px; background: transparent; }
 
-            HorizontalLayout {
-                spacing: 12px;
-                SettingsBtn { label: "Poll Oracle VPS Now"; bg_idle: root.bg_primary; accent: root.accent_col; border_col: root.border_col; text_idle: root.text_primary; clicked => { root.poll_vps_now(); } }
-                Text { text: root.vps_status; font-size: 12px; vertical-alignment: center; color: root.accent_col; }
-            }
-
-            HorizontalLayout {
-                spacing: 12px;
-                SettingsBtn { label: "Reload Art Assets"; bg_idle: root.bg_primary; accent: root.accent_col; border_col: root.border_col; text_idle: root.text_primary; clicked => { root.reload_assets(); } }
-                Text { text: root.assets_status; font-size: 12px; vertical-alignment: center; color: root.text_muted; }
-            }
-
-            // Collective Character + Linked Room Packs
-            Rectangle {
-                border-radius: 10px; background: root.bg_primary; border-width: 1px; border-color: root.border_col;
-                VerticalLayout {
-                    padding: 14px; spacing: 8px;
-                    Text {
-                        text: "Active Agents (" + root.agent_count + "/6) & Linked Room Packs";
-                        font-size: 13px; font-weight: 700; color: root.text_primary;
+                for tab in [
+                    { id: 0, title: "Miffy Studio", sub: "Characters & colors" },
+                    { id: 1, title: "Profile",      sub: "Name & user avatar" },
+                    { id: 2, title: "Connections",  sub: "Groq, Ollama & VPS" },
+                    { id: 3, title: "System",       sub: "Window, theme & art" },
+                ] : Rectangle {
+                    height: 48px; border-radius: 9px;
+                    background: root.active_tab == tab.id ? root.bg_pill : transparent;
+                    border-width: 1px; border-color: root.active_tab == tab.id ? root.accent : transparent;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.active_tab = tab.id; } }
+                    VerticalLayout {
+                        padding-left: 12px; padding-right: 10px; alignment: center; spacing: 1px;
+                        Text { text: tab.title; font-size: 13px; font-weight: 700; color: root.active_tab == tab.id ? root.accent : root.text_main; }
+                        Text { text: tab.sub; font-size: 10px; color: root.text_sub; }
                     }
+                }
+            }
+        }
 
-                    for row in root.pack_rows : Rectangle {
-                        height: 38px; border-radius: 8px; background: root.bg_card;
+        // RIGHT CONTENT STAGE
+        Rectangle {
+            horizontal-stretch: 1; border-radius: 12px; background: root.bg_card; border-width: 1px; border-color: root.border_col; clip: true;
+
+            // TAB 0: MIFFY CHARACTER STUDIO
+            if root.active_tab == 0 : Flickable {
+                content-height: studio_col.preferred-height + 24px;
+                studio_col := VerticalLayout {
+                    x: 0px; y: 0px; width: parent.width;
+                    padding: 18px; spacing: 14px; alignment: start;
+
+                    HorizontalLayout {
+                        alignment: space-between; spacing: 8px;
                         HorizontalLayout {
-                            padding-left: 10px; padding-right: 10px; spacing: 10px;
-                            Text { width: 150px; text: row.bot_name; font-size: 12px; font-weight: 700; color: root.text_primary; vertical-alignment: center; }
+                            spacing: 6px;
+                            for row[idx] in root.pack_rows : Rectangle {
+                                height: 30px; border-radius: 15px;
+                                background: root.studio_agent_idx == idx ? root.accent : root.bg_pill;
+                                TouchArea { mouse-cursor: pointer; clicked => { root.studio_select_agent(idx); } }
+                                HorizontalLayout {
+                                    padding-left: 12px; padding-right: 12px;
+                                    Text { text: row.bot_name; font-size: 11px; font-weight: 700; color: root.studio_agent_idx == idx ? #FFFFFF : root.text_main; vertical-alignment: center; }
+                                }
+                            }
+                            if root.can_add_agent : Rectangle {
+                                height: 30px; border-radius: 15px; background: transparent; border-width: 1px; border-color: root.accent;
+                                TouchArea { mouse-cursor: pointer; clicked => { root.add_agent(); } }
+                                HorizontalLayout {
+                                    padding-left: 11px; padding-right: 11px;
+                                    Text { text: "+ Add (" + root.agent_count + "/6)"; font-size: 11px; font-weight: 700; color: root.accent; vertical-alignment: center; }
+                                }
+                            }
+                        }
+
+                        if root.studio_can_remove && root.agent_count > 0 : Rectangle {
+                            height: 28px; border-radius: 7px; background: #D95B5B22; border-width: 1px; border-color: #D95B5B;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.remove_agent(root.studio_agent_id); } }
+                            HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Remove Room"; font-size: 10px; font-weight: 700; color: #D95B5B; vertical-alignment: center; } }
+                        }
+                    }
+
+                    if root.agent_count == 0 : Text {
+                        text: "No rooms yet — click '+ Add' above or use 'Create Your First AI Agent' on the Dashboard.";
+                        font-size: 12px; color: root.text_sub;
+                    }
+
+                    if root.agent_count > 0 : HorizontalLayout {
+                        spacing: 14px; height: 176px;
+
+                        Rectangle {
+                            width: 312px; border-radius: 12px; background: root.bg_panel;
+                            border-width: 1.5px; border-color: root.border_col; clip: true;
+                            if root.studio_has_room : Image { width: 100%; height: 100%; source: root.studio_room_preview; image-fit: cover; }
+                            Rectangle {
+                                x: 10px; y: parent.height - 62px; width: 52px; height: 52px; border-radius: 12px;
+                                background: root.bg_card; border-width: 2px; border-color: #FFFFFF; clip: true;
+                                if root.studio_has_avatar : Image { width: 100%; height: 100%; source: root.studio_avatar_preview; image-fit: cover; }
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1; alignment: center; spacing: 8px;
+                            Text { text: "Customize Room & Character"; font-size: 15px; font-weight: 700; color: root.text_main; }
+                            Text { text: "Active pack: " + root.studio_pack_name + "  •  Click any character below to preview & equip"; font-size: 11px; color: root.text_sub; }
+
                             HorizontalLayout {
-                                spacing: 6px; alignment: start;
-                                Rectangle {
-                                    width: 26px; height: 26px; border-radius: 6px; background: root.bg_primary; border-width: 1px; border-color: root.border_col;
-                                    TouchArea { clicked => { root.cycle_pack(row.bot_id, -1); } }
-                                    Text { text: "<"; font-size: 12px; font-weight: 700; color: root.text_primary; horizontal-alignment: center; vertical-alignment: center; }
+                                spacing: 8px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1; spacing: 3px;
+                                    Text { text: "Agent Name"; font-size: 10px; font-weight: 700; color: root.text_sub; }
+                                    Rectangle {
+                                        height: 32px; border-radius: 8px; background: root.bg_panel; border-width: 1px; border-color: root.border_col;
+                                        TextInput { x: 9px; width: parent.width - 18px; height: parent.height; vertical-alignment: center; font-size: 12px; color: root.text_main; text <=> root.studio_agent_name; accepted => { root.studio_rename_agent(root.studio_agent_name, root.studio_agent_room); } }
+                                    }
                                 }
-                                Text {
-                                    width: 170px; text: row.pack_name + " (" + row.pack_count + ")";
-                                    font-size: 12px; font-weight: 600; color: root.accent_col;
-                                    horizontal-alignment: center; vertical-alignment: center; overflow: elide;
-                                }
-                                Rectangle {
-                                    width: 26px; height: 26px; border-radius: 6px; background: root.bg_primary; border-width: 1px; border-color: root.border_col;
-                                    TouchArea { clicked => { root.cycle_pack(row.bot_id, 1); } }
-                                    Text { text: ">"; font-size: 12px; font-weight: 700; color: root.text_primary; horizontal-alignment: center; vertical-alignment: center; }
+                                VerticalLayout {
+                                    horizontal-stretch: 1; spacing: 3px;
+                                    Text { text: "Room Title"; font-size: 10px; font-weight: 700; color: root.text_sub; }
+                                    Rectangle {
+                                        height: 32px; border-radius: 8px; background: root.bg_panel; border-width: 1px; border-color: root.border_col;
+                                        TextInput { x: 9px; width: parent.width - 18px; height: parent.height; vertical-alignment: center; font-size: 12px; color: root.text_main; text <=> root.studio_agent_room; accepted => { root.studio_rename_agent(root.studio_agent_name, root.studio_agent_room); } }
+                                    }
                                 }
                             }
-                            Text {
-                                horizontal-stretch: 1;
-                                text: row.is_default_pack ? "Default Miffy • Shirt color wheel active below" : "Linked outfit + room";
-                                font-size: 11px; color: root.text_muted; vertical-alignment: center; overflow: elide;
-                            }
-                            if row.can_remove : Rectangle {
-                                width: 64px; height: 26px; y: 6px; border-radius: 6px;
-                                background: #D95B5B22; border-width: 1px; border-color: #D95B5B;
-                                TouchArea { clicked => { root.remove_agent(row.bot_id); } }
-                                Text { text: "Remove"; font-size: 10px; font-weight: 700; color: #D95B5B; horizontal-alignment: center; vertical-alignment: center; }
+
+                            HorizontalLayout {
+                                alignment: start;
+                                ToggleBtn {
+                                    label: "Save Name & Room"; active: true;
+                                    bg_idle: root.bg_pill; accent: root.accent; border_col: root.border_col; text_idle: root.text_main;
+                                    clicked => { root.studio_rename_agent(root.studio_agent_name, root.studio_agent_room); }
+                                }
                             }
                         }
                     }
 
-                    HorizontalLayout {
-                        padding-top: 4px; alignment: start;
-                        if root.can_add_agent : SettingsBtn {
-                            label: "+ Add Agent Room (" + root.agent_count + "/6)";
-                            bg_idle: root.bg_card; accent: root.accent_col;
-                            border_col: root.border_col; text_idle: root.text_primary;
-                            clicked => { root.add_agent(); }
+                    if root.agent_count > 0 : Text { text: "CHARACTER PACKS"; font-size: 10px; font-weight: 700; color: root.text_sub; }
+
+                    if root.agent_count > 0 : VerticalLayout {
+                        spacing: 10px;
+                        for r in [0, 1] : HorizontalLayout {
+                            spacing: 10px;
+                            for c in [0, 1, 2] : Rectangle {
+                                property <int> i: r * 3 + c;
+                                horizontal-stretch: 1; height: 108px;
+                                visible: i < root.studio_pack_options.length;
+                                border-radius: 12px;
+                                background: (i < root.studio_pack_options.length && root.studio_pack_options[i].selected) ? root.bg_pill : root.bg_panel;
+                                border-width: (i < root.studio_pack_options.length && root.studio_pack_options[i].selected) ? 2.5px : 1px;
+                                border-color: (i < root.studio_pack_options.length && root.studio_pack_options[i].selected) ? root.accent : root.border_col;
+
+                                if i < root.studio_pack_options.length : TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.studio_set_pack(root.studio_pack_options[i].pack_id); }
+                                }
+
+                                if i < root.studio_pack_options.length : HorizontalLayout {
+                                    padding: 12px; spacing: 12px;
+                                    Rectangle {
+                                        width: 78px; height: 78px; y: 3px; border-radius: 14px;
+                                        background: root.bg_card; border-width: 1px; border-color: root.border_col; clip: true;
+                                        if root.studio_pack_options[i].has_avatar : Image { width: 100%; height: 100%; source: root.studio_pack_options[i].avatar; image-fit: cover; }
+                                    }
+                                    VerticalLayout {
+                                        alignment: center; spacing: 3px;
+                                        Text { text: root.studio_pack_options[i].label; font-size: 13px; font-weight: 700; color: root.text_main; }
+                                        Text { text: root.studio_pack_options[i].pack_id == "default" ? "Custom shirt color" : "Linked room + poses"; font-size: 10px; color: root.text_sub; }
+                                        if root.studio_pack_options[i].selected : Text { text: "Equipped"; font-size: 10px; font-weight: 700; color: root.accent; }
+                                    }
+                                }
+                            }
                         }
                     }
 
-                    // Shirt Color Wheel Swatches for 'default' Miffy pack
+                    if root.agent_count > 0 && root.studio_is_default_pack : ColorPicker {
+                        is_night: root.is_night;
+                        hue: root.shirt_hue; sat: root.shirt_sat; val: root.shirt_val;
+                        hex_text <=> root.shirt_hex;
+                        pure_hue: root.shirt_pure_hue; selected_color: root.shirt_color;
+                        set_hsv(h, s, v) => { root.set_shirt_hsv(h, s, v); }
+                        set_hex(hx) => { root.set_shirt_hex(hx); }
+                    }
+                }
+            }
+
+            // TAB 1: LOCAL PROFILE & USER AVATAR PICKER
+            if root.active_tab == 1 : Flickable {
+                content-height: prof_col.preferred-height + 24px;
+                prof_col := VerticalLayout {
+                    x: 0px; y: 0px; width: parent.width;
+                    padding: 20px; spacing: 14px; alignment: start;
+
+                    Text { text: "Local Profile"; font-size: 17px; font-weight: 700; color: root.text_main; }
+                    Text { text: "Everything stays saved locally on your computer — no account or login needed."; font-size: 12px; color: root.text_sub; }
+
                     HorizontalLayout {
-                        padding-top: 6px; spacing: 10px; alignment: start;
-                        Text { text: "Default Shirt Color:"; font-size: 12px; font-weight: 700; color: root.text_primary; vertical-alignment: center; }
-                        for sw in [
-                            { h: 22.0,  c: #E85D1A },
-                            { h: 350.0, c: #E56B9A },
-                            { h: 280.0, c: #9B72CF },
-                            { h: 210.0, c: #4A89DC },
-                            { h: 175.0, c: #37BC9B },
-                            { h: 135.0, c: #7FA384 },
-                            { h: 46.0,  c: #F6BB42 },
-                            { h: 8.0,   c: #DA4453 },
-                        ] : HueSwatch {
-                            hue: sw.h; swatch_color: sw.c;
-                            selected: (root.shirt_hue - sw.h) < 12.0 && (sw.h - root.shirt_hue) < 12.0;
-                            picked(val) => { root.set_shirt_hue(val); }
+                        spacing: 16px;
+                        Rectangle {
+                            width: 84px; height: 84px; border-radius: 42px;
+                            background: root.accent; border-width: 2px; border-color: root.border_col; clip: true;
+                            if root.has_user_avatar : Image { width: 100%; height: 100%; source: root.user_avatar; image-fit: cover; }
+                            if !root.has_user_avatar : Text { text: root.user_initial; font-size: 30px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1; alignment: center; spacing: 8px;
+                            Text { text: "Display Name (shown in Chat & Sidebar)"; font-size: 11px; font-weight: 700; color: root.text_sub; }
+                            HorizontalLayout {
+                                alignment: start;
+                                spacing: 8px;
+                                Rectangle {
+                                    width: 240px; height: 34px; border-radius: 8px; background: root.bg_panel; border-width: 1px; border-color: root.border_col;
+                                    TextInput { x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center; font-size: 13px; color: root.text_main; text <=> root.user_name; accepted => { root.set_user_name(root.user_name); } }
+                                }
+                                ToggleBtn {
+                                    label: "Save Name"; active: true;
+                                    bg_idle: root.bg_pill; accent: root.accent; border_col: root.border_col; text_idle: root.text_main;
+                                    clicked => { root.set_user_name(root.user_name); }
+                                }
+                            }
+                            if root.profile_status != "" : Text { text: root.profile_status; font-size: 11px; font-weight: 600; color: root.accent; }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: root.border_col; }
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: "Choose Profile Picture"; font-size: 13px; font-weight: 700; color: root.text_main; vertical-alignment: center; }
+                        ToggleBtn {
+                            label: "+ Import Photo from PC..."; active: false;
+                            bg_idle: root.bg_pill; accent: root.accent; border_col: root.border_col; text_idle: root.text_main;
+                            clicked => { root.import_user_avatar(); }
+                        }
+                    }
+
+                    if root.user_avatar_options.length == 0 : Text {
+                        text: "No avatars in assets/avatars/ yet — click '+ Import Photo from PC...' to pick any PNG or JPG.";
+                        font-size: 12px; color: root.text_sub; wrap: word-wrap;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 12px; alignment: start;
+                        for av in root.user_avatar_options : Rectangle {
+                            width: 78px; height: 78px; border-radius: 39px;
+                            background: root.bg_panel;
+                            border-width: av.selected ? 3px : 1.5px;
+                            border-color: av.selected ? root.accent : root.border_col;
+                            clip: true;
+                            TouchArea { mouse-cursor: pointer; clicked => { root.select_user_avatar(av.filename); } }
+                            if av.has_img : Image { width: 100%; height: 100%; source: av.img; image-fit: cover; }
                         }
                     }
                 }
             }
 
-            Text { text: "Monitor: " + root.monitor_info; font-size: 12px; color: root.text_muted; }
-            Text { text: "Renderer: Slint CPU Software Renderer (0% GPU rendering load)."; font-size: 12px; color: root.text_muted; }
+            // TAB 2: CONNECTIONS (BUILT-IN AI, HERMES & ORACLE VPS)
+            if root.active_tab == 2 : Flickable {
+                content-height: conn_col.preferred-height + 24px;
+                conn_col := VerticalLayout {
+                    x: 0px; y: 0px; width: parent.width;
+                    padding: 20px; spacing: 14px; alignment: start;
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text { text: "Agent & Server Connections"; font-size: 17px; font-weight: 700; color: root.text_main; vertical-alignment: center; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            ToggleBtn {
+                                label: "+ Create AI Agent"; active: true;
+                                bg_idle: root.bg_pill; accent: root.accent; border_col: root.border_col; text_idle: root.text_main;
+                                clicked => { root.open_create_agent(); }
+                            }
+                            ToggleBtn {
+                                label: "+ Connect Agent / Server"; active: false;
+                                bg_idle: root.bg_pill; accent: root.accent; border_col: root.border_col; text_idle: root.text_main;
+                                clicked => { root.open_wizard(); }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        border-radius: 10px; background: root.bg_panel; border-width: 1px; border-color: root.border_col;
+                        VerticalLayout {
+                            padding: 14px; spacing: 10px;
+                            HorizontalLayout {
+                                alignment: space-between;
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    Text { text: "Built-in Workspace AI (Tasks · Calendar · Exams · Timer)"; font-size: 13px; font-weight: 700; color: root.text_main; }
+                                    Text { text: "Choose how Miffy replies when you chat in any room"; font-size: 11px; color: root.text_sub; }
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    for p in [
+                                        { id: "groq",   lbl: "Groq API" },
+                                        { id: "ollama", lbl: "Local Ollama" },
+                                        { id: "hermes", lbl: "Hermes Gateway" },
+                                    ] : ToggleBtn {
+                                        label: p.lbl; active: root.ai_provider == p.id;
+                                        bg_idle: root.bg_card; accent: root.accent; border_col: root.border_col; text_idle: root.text_main;
+                                        clicked => { root.ai_provider = p.id; }
+                                    }
+                                }
+                            }
+
+                            if root.ai_provider == "groq" : HorizontalLayout {
+                                spacing: 8px;
+                                VerticalLayout {
+                                    horizontal-stretch: 2; spacing: 3px;
+                                    Text { text: "Groq API Key (saved locally in data/config.toml)"; font-size: 10px; font-weight: 700; color: root.text_sub; }
+                                    Rectangle {
+                                        height: 32px; border-radius: 7px; background: root.bg_card; border-width: 1px; border-color: root.border_col;
+                                        if root.ai_groq_key == "" : Text { x: 9px; height: parent.height; vertical-alignment: center; text: "gsk_..."; font-size: 11px; color: root.text_sub; }
+                                        TextInput { x: 9px; width: parent.width - 18px; height: parent.height; vertical-alignment: center; font-size: 12px; color: root.text_main; input-type: password; text <=> root.ai_groq_key; }
+                                    }
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1; spacing: 3px;
+                                    Text { text: "Groq Model"; font-size: 10px; font-weight: 700; color: root.text_sub; }
+                                    Rectangle {
+                                        height: 32px; border-radius: 7px; background: root.bg_card; border-width: 1px; border-color: root.border_col;
+                                        TextInput { x: 9px; width: parent.width - 18px; height: parent.height; vertical-alignment: center; font-size: 12px; color: root.text_main; text <=> root.ai_groq_model; }
+                                    }
+                                }
+                            }
+
+                            if root.ai_provider == "ollama" : HorizontalLayout {
+                                spacing: 8px;
+                                VerticalLayout {
+                                    horizontal-stretch: 2; spacing: 3px;
+                                    Text { text: "Ollama OpenAI-Compatible Endpoint"; font-size: 10px; font-weight: 700; color: root.text_sub; }
+                                    Rectangle {
+                                        height: 32px; border-radius: 7px; background: root.bg_card; border-width: 1px; border-color: root.border_col;
+                                        TextInput { x: 9px; width: parent.width - 18px; height: parent.height; vertical-alignment: center; font-size: 12px; color: root.text_main; text <=> root.ai_ollama_url; }
+                                    }
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1; spacing: 3px;
+                                    Text { text: "Ollama Model"; font-size: 10px; font-weight: 700; color: root.text_sub; }
+                                    Rectangle {
+                                        height: 32px; border-radius: 7px; background: root.bg_card; border-width: 1px; border-color: root.border_col;
+                                        TextInput { x: 9px; width: parent.width - 18px; height: parent.height; vertical-alignment: center; font-size: 12px; color: root.text_main; text <=> root.ai_ollama_model; }
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                alignment: start; spacing: 10px;
+                                ToggleBtn {
+                                    label: "Save AI Settings"; active: true;
+                                    bg_idle: root.bg_card; accent: root.accent; border_col: root.border_col; text_idle: root.text_main;
+                                    clicked => { root.save_ai_config(root.ai_provider, root.ai_groq_key, root.ai_groq_model, root.ai_ollama_url, root.ai_ollama_model); }
+                                }
+                                if root.ai_status != "" : Text { text: root.ai_status; font-size: 11px; font-weight: 600; color: root.accent; vertical-alignment: center; }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        border-radius: 10px; background: root.bg_panel; border-width: 1px; border-color: root.border_col;
+                        HorizontalLayout {
+                            padding: 14px; alignment: space-between;
+                            VerticalLayout {
+                                spacing: 2px;
+                                Text { text: "Local Hermes Gateway"; font-size: 13px; font-weight: 700; color: root.text_main; }
+                                Text { text: "Sleeps automatically after 5 min idle unless pinned awake"; font-size: 11px; color: root.text_sub; }
+                            }
+                            ToggleBtn {
+                                label: root.pin_awake ? "Pinned Awake" : "Auto-Sleep (5m)"; active: root.pin_awake;
+                                bg_idle: root.bg_card; accent: root.accent; border_col: root.border_col; text_idle: root.text_main;
+                                clicked => { root.toggle_pin_awake(); }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        border-radius: 10px; background: root.bg_panel; border-width: 1px; border-color: root.border_col;
+                        VerticalLayout {
+                            padding: 14px; spacing: 10px;
+                            HorizontalLayout {
+                                alignment: space-between;
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    Text { text: "Primary Oracle Cloud VPS (TrackerPro & Kalshi v2)"; font-size: 13px; font-weight: 700; color: root.text_main; }
+                                    Text { text: root.vps_status; font-size: 11px; color: root.text_sub; }
+                                }
+                                ToggleBtn {
+                                    label: "Poll VPS Now"; active: false;
+                                    bg_idle: root.bg_card; accent: root.accent; border_col: root.border_col; text_idle: root.text_main;
+                                    clicked => { root.poll_vps_now(); }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1; spacing: 3px;
+                                    Text { text: "SSH Host (user@ip)"; font-size: 10px; font-weight: 700; color: root.text_sub; }
+                                    Rectangle {
+                                        height: 32px; border-radius: 7px; background: root.bg_card; border-width: 1px; border-color: root.border_col;
+                                        TextInput { x: 9px; width: parent.width - 18px; height: parent.height; vertical-alignment: center; font-size: 12px; color: root.text_main; text <=> root.vps_ssh_host; }
+                                    }
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1; spacing: 3px;
+                                    Text { text: "SSH Private Key Path"; font-size: 10px; font-weight: 700; color: root.text_sub; }
+                                    Rectangle {
+                                        height: 32px; border-radius: 7px; background: root.bg_card; border-width: 1px; border-color: root.border_col;
+                                        TextInput { x: 9px; width: parent.width - 18px; height: parent.height; vertical-alignment: center; font-size: 12px; color: root.text_main; text <=> root.vps_ssh_key; }
+                                    }
+                                }
+                                Rectangle {
+                                    width: 108px; height: 32px; y: 15px; border-radius: 8px; background: root.accent;
+                                    TouchArea { mouse-cursor: pointer; clicked => { root.save_vps_config(root.vps_ssh_host, root.vps_ssh_key); } }
+                                    Text { text: "Save & Poll"; font-size: 11px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // TAB 3: SYSTEM, DISPLAY & ART ASSETS
+            if root.active_tab == 3 : VerticalLayout {
+                padding: 20px; spacing: 14px; alignment: start;
+                Text { text: "System & Display"; font-size: 17px; font-weight: 700; color: root.text_main; }
+
+                for item in [
+                    { k: 0, title: "Auto Day / Night Schedule", sub: "Switch room lighting automatically at 7 AM / 7 PM", btn: root.auto_theme ? "Enabled" : "Manual", on: root.auto_theme },
+                    { k: 1, title: "Launch at Windows Login",   sub: "Start Miffy HQ automatically on your top monitor",  btn: root.start_at_login ? "Enabled" : "Disabled", on: root.start_at_login },
+                    { k: 2, title: "Top Monitor Placement",     sub: root.monitor_info,                                  btn: "Snap Now", on: false },
+                    { k: 3, title: "Art & Sprite Library",      sub: root.assets_status,                                 btn: "Reload Art", on: false },
+                    { k: 4, title: "Startup Intro Animation",   sub: "Preview the Miffy tree-peek launch transition",     btn: "Replay Intro", on: false },
+                ] : Rectangle {
+                    border-radius: 10px; background: root.bg_panel; border-width: 1px; border-color: root.border_col;
+                    HorizontalLayout {
+                        padding: 14px; alignment: space-between;
+                        VerticalLayout {
+                            spacing: 2px;
+                            Text { text: item.title; font-size: 13px; font-weight: 700; color: root.text_main; }
+                            Text { text: item.sub; font-size: 11px; color: root.text_sub; }
+                        }
+                        ToggleBtn {
+                            label: item.btn; active: item.on;
+                            bg_idle: root.bg_card; accent: root.accent; border_col: root.border_col; text_idle: root.text_main;
+                            clicked => {
+                                if item.k == 0 { root.toggle_auto_theme(); }
+                                else if item.k == 1 { root.toggle_startup(); }
+                                else if item.k == 2 { root.snap_top_monitor(); }
+                                else if item.k == 3 { root.reload_assets(); } else { root.replay_splash(); }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
+
 
 
