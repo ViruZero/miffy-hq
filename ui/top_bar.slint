@@ -1,0 +1,89 @@
+﻿export component TopBar inherits Rectangle {
+    in property <bool> is_night: false;
+    in property <bool> sidebar_open: false;
+    in property <bool> vps_live: false;
+    in property <int> active_view: 0;
+    in property <string> live_subtitle: "Oracle-VPS & Localhost";
+
+    callback toggle_sidebar();
+    callback select_view(int);
+    callback toggle_theme();
+
+    property <color> bg_bar: root.is_night ? #1A2234 : #FBF7F0;
+    property <color> pill_active: root.is_night ? #2A3550 : #EAE0CF;
+    property <color> border_tint: root.is_night ? #2C3852 : #DFD3C0;
+    property <color> text_main: root.is_night ? #F1F5F9 : #26211D;
+    property <color> text_sub: root.is_night ? #94A3B8 : #7A6E63;
+    property <color> live_green: root.vps_live ? #4E8F5F : #D98A3C;
+
+    height: 58px; border-radius: 12px; background: root.bg_bar; border-width: 1px; border-color: root.border_tint;
+
+    HorizontalLayout {
+        padding-left: 14px; padding-right: 14px; spacing: 12px; alignment: space-between;
+
+        HorizontalLayout {
+            spacing: 12px; alignment: start;
+            Rectangle {
+                width: 36px; height: 36px; y: (parent.height - self.height) / 2; border-radius: 8px;
+                background: root.sidebar_open ? root.pill_active : transparent;
+                border-width: 1px; border-color: root.sidebar_open ? root.border_tint : transparent;
+                TouchArea { clicked => { root.toggle_sidebar(); } }
+                VerticalLayout {
+                    alignment: center; padding-left: 9px; padding-right: 9px; spacing: 4px;
+                    for _ in 3 : Rectangle { height: 2px; border-radius: 1px; background: root.text_main; }
+                }
+            }
+            VerticalLayout {
+                alignment: center; spacing: 2px;
+                Text { text: "Miffy HQ — Mission Control"; font-size: 16px; font-weight: 700; color: root.text_main; }
+                HorizontalLayout {
+                    spacing: 5px; alignment: start;
+                    Rectangle { width: 7px; height: 7px; y: 4px; border-radius: 3.5px; background: root.live_green; }
+                    Text { text: root.vps_live ? "LIVE" : "LOCAL"; font-size: 10px; font-weight: 700; color: root.live_green; vertical-alignment: center; }
+                    Text { text: "•  " + root.live_subtitle; font-size: 10px; color: root.text_sub; vertical-alignment: center; }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px; alignment: end;
+            for tab_item in [
+                { id: 0, label: "Dashboard" },
+                { id: 1, label: "Agents" },
+                { id: 2, label: "Logs" },
+                { id: 3, label: "Task Manager" },
+                { id: 4, label: "Settings" },
+            ] : Rectangle {
+                height: 34px; y: (parent.height - self.height) / 2; border-radius: 8px;
+                background: root.active_view == tab_item.id ? root.pill_active : transparent;
+                TouchArea { clicked => { root.select_view(tab_item.id); } }
+                HorizontalLayout {
+                    padding-left: 13px; padding-right: 13px;
+                    Text {
+                        text: tab_item.label; font-size: 13px;
+                        font-weight: root.active_view == tab_item.id ? 700 : 500;
+                        color: root.active_view == tab_item.id ? root.text_main : root.text_sub;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            Rectangle { width: 1px; height: 22px; y: (parent.height - self.height) / 2; background: root.border_tint; }
+            Rectangle { width: 4px; background: transparent; }
+
+            Rectangle {
+                width: 68px; height: 30px; y: (parent.height - self.height) / 2; border-radius: 15px;
+                background: root.is_night ? #111827 : #EFE7D8; border-width: 1px; border-color: root.border_tint;
+                TouchArea { clicked => { root.toggle_theme(); } }
+                Rectangle {
+                    x: root.is_night ? 35px : 3px; y: 3px; width: 30px; height: 24px; border-radius: 12px;
+                    background: root.is_night ? #2B3958 : #FFFFFF;
+                    animate x { duration: 180ms; easing: ease-out; }
+                }
+                Rectangle { x: 13px; y: 10px; width: 10px; height: 10px; border-radius: 5px; background: root.is_night ? #64748B : #E59B38; }
+                Rectangle { x: 45px; y: 10px; width: 10px; height: 10px; border-radius: 5px; background: root.is_night ? #F3D58D : #9E9183; }
+                Rectangle { x: 49px; y: 8px; width: 8px; height: 8px; border-radius: 4px; background: root.is_night ? #2B3958 : #EFE7D8; }
+            }
+        }
+    }
+}

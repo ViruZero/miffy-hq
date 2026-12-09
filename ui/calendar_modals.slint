@@ -1,0 +1,190 @@
+﻿import { CalFeedItem } from "types.slint";
+
+export component NewEventModal inherits Rectangle {
+    in property <string> default_date: "2026-12-08";
+    callback submit_event(string, string, string, string);
+    callback close_modal();
+
+    private property <string> title_draft: "";
+    private property <string> date_draft: root.default_date;
+    private property <string> time_draft: "10:00 AM";
+    private property <string> cat_pick: "Personal";
+
+    background: #070B14AA;
+    TouchArea { clicked => { root.close_modal(); } }
+
+    Rectangle {
+        width: 420px; height: 340px;
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        border-radius: 14px; background: #141B2D; border-width: 1px; border-color: #2E3D59;
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 20px; spacing: 12px;
+            HorizontalLayout {
+                alignment: space-between;
+                Text { text: "New Calendar Event"; font-size: 16px; font-weight: 700; color: #F8FAFC; }
+                Rectangle {
+                    width: 26px; height: 26px; border-radius: 13px; background: #1E293B;
+                    TouchArea { clicked => { root.close_modal(); } }
+                    Text { text: "X"; font-size: 11px; font-weight: 700; color: #CBD5E1; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+
+            Rectangle {
+                height: 36px; border-radius: 8px; background: #1B253A; border-width: 1px; border-color: #2E3D59;
+                if root.title_draft == "" : Text { x: 10px; height: parent.height; vertical-alignment: center; text: "Event title (e.g. Thermo Final Exam)"; font-size: 12px; color: #64748B; }
+                TextInput { x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center; color: #F8FAFC; font-size: 12px; text <=> root.title_draft; }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    horizontal-stretch: 1; height: 36px; border-radius: 8px; background: #1B253A; border-width: 1px; border-color: #2E3D59;
+                    TextInput { x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center; color: #F8FAFC; font-size: 12px; text <=> root.date_draft; }
+                }
+                Rectangle {
+                    width: 130px; height: 36px; border-radius: 8px; background: #1B253A; border-width: 1px; border-color: #2E3D59;
+                    TextInput { x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center; color: #F8FAFC; font-size: 12px; text <=> root.time_draft; }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                for c in ["Personal", "Classes", "Exams", "Work", "Canvas"] : Rectangle {
+                    horizontal-stretch: 1; height: 28px; border-radius: 14px;
+                    background: root.cat_pick == c ? #3B82F6 : #1B253A;
+                    TouchArea { clicked => { root.cat_pick = c; } }
+                    Text { text: c; font-size: 11px; font-weight: 700; color: #F8FAFC; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+
+            Rectangle {
+                height: 38px; border-radius: 9px; background: #3B82F6;
+                TouchArea {
+                    clicked => {
+                        if root.title_draft != "" {
+                            root.submit_event(root.title_draft, root.date_draft, root.time_draft, root.cat_pick);
+                            root.close_modal();
+                        }
+                    }
+                }
+                Text { text: "Save Event"; font-size: 13px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+    }
+}
+
+export component CalendarFeedsModal inherits Rectangle {
+    in property <string> sync_status: "";
+    in property <[CalFeedItem]> feeds: [];
+    callback add_feed(string, string, string);
+    callback delete_feed(int);
+    callback sync_now();
+    callback close_modal();
+
+    private property <string> provider_pick: "Canvas LMS";
+    private property <string> label_draft: "";
+    private property <string> url_draft: "";
+
+    background: #070B14AA;
+    TouchArea { clicked => { root.close_modal(); } }
+
+    Rectangle {
+        width: 560px; height: 470px;
+        x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+        border-radius: 14px; background: #141B2D; border-width: 1px; border-color: #2E3D59;
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 20px; spacing: 10px;
+            HorizontalLayout {
+                alignment: space-between;
+                Text { text: "Calendar Providers & Canvas Sync"; font-size: 16px; font-weight: 700; color: #F8FAFC; }
+                Rectangle {
+                    width: 26px; height: 26px; border-radius: 13px; background: #1E293B;
+                    TouchArea { clicked => { root.close_modal(); } }
+                    Text { text: "X"; font-size: 11px; font-weight: 700; color: #CBD5E1; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+
+            // Provider Picker
+            HorizontalLayout {
+                spacing: 6px;
+                for p in ["Canvas LMS", "Google Calendar", "Apple iCloud", "Outlook / M365"] : Rectangle {
+                    horizontal-stretch: 1; height: 30px; border-radius: 8px;
+                    background: root.provider_pick == p ? #3B82F6 : #1B253A;
+                    border-width: 1px; border-color: root.provider_pick == p ? #60A5FA : #2E3D59;
+                    TouchArea { clicked => { root.provider_pick = p; } }
+                    Text { text: p; font-size: 10px; font-weight: 700; color: #F8FAFC; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+
+            Text {
+                text: root.provider_pick == "Canvas LMS"
+                    ? "Canvas: Open Canvas Calendar -> click 'Calendar Feed' (bottom right) -> copy & paste the .ics URL below."
+                    : root.provider_pick == "Google Calendar"
+                    ? "Google: Calendar Settings -> Integrate calendar -> copy 'Secret address in iCal format' (.ics)."
+                    : root.provider_pick == "Apple iCloud"
+                    ? "Apple iCloud: iCloud.com Calendar -> Share icon -> enable Public Calendar -> copy webcal:// link."
+                    : "Outlook: Settings -> Calendar -> Shared calendars -> Publish a calendar -> copy ICS link.";
+                font-size: 11px; color: #94A3B8; wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle {
+                    width: 150px; height: 34px; border-radius: 8px; background: #1B253A; border-width: 1px; border-color: #2E3D59;
+                    if root.label_draft == "" : Text { x: 8px; height: parent.height; vertical-alignment: center; text: "Label (optional)"; font-size: 11px; color: #64748B; }
+                    TextInput { x: 8px; width: parent.width - 16px; height: parent.height; vertical-alignment: center; color: #F8FAFC; font-size: 11px; text <=> root.label_draft; }
+                }
+                Rectangle {
+                    horizontal-stretch: 1; height: 34px; border-radius: 8px; background: #1B253A; border-width: 1px; border-color: #2E3D59;
+                    if root.url_draft == "" : Text { x: 8px; height: parent.height; vertical-alignment: center; text: "Paste https:// or webcal:// .ics feed URL..."; font-size: 11px; color: #64748B; }
+                    TextInput { x: 8px; width: parent.width - 16px; height: parent.height; vertical-alignment: center; color: #F8FAFC; font-size: 11px; text <=> root.url_draft; }
+                }
+                Rectangle {
+                    width: 96px; height: 34px; border-radius: 8px; background: #10B981;
+                    TouchArea {
+                        clicked => {
+                            if root.url_draft != "" {
+                                root.add_feed(root.provider_pick, root.label_draft, root.url_draft);
+                                root.label_draft = ""; root.url_draft = "";
+                            }
+                        }
+                    }
+                    Text { text: "Add & Sync"; font-size: 11px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+
+            Text { text: root.sync_status; font-size: 11px; color: #38BDF8; }
+
+            // Connected Feeds List
+            Rectangle {
+                vertical-stretch: 1; border-radius: 8px; background: #0E1525; clip: true;
+                Flickable {
+                    content-height: fd_col.preferred-height + 8px;
+                    fd_col := VerticalLayout {
+                        width: parent.width; padding: 6px; spacing: 6px;
+                        for f in root.feeds : Rectangle {
+                            height: 44px; border-radius: 8px; background: #1B253A;
+                            HorizontalLayout {
+                                padding-left: 10px; padding-right: 10px; alignment: space-between;
+                                VerticalLayout {
+                                    alignment: center; spacing: 2px;
+                                    Text { text: f.label + "  (" + f.provider + ")"; font-size: 12px; font-weight: 700; color: #F8FAFC; }
+                                    Text { text: "Last synced: " + f.last_synced; font-size: 10px; color: #94A3B8; }
+                                }
+                                Rectangle {
+                                    width: 64px; height: 26px; y: 9px; border-radius: 6px; background: #DC262633; border-width: 1px; border-color: #DC2626;
+                                    TouchArea { clicked => { root.delete_feed(f.id); } }
+                                    Text { text: "Remove"; font-size: 10px; font-weight: 700; color: #F87171; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

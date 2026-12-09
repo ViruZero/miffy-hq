@@ -1,30 +1,39 @@
-﻿import { BotItem, WardrobeRow, ProcessItem, ChatMsg } from "types.slint";
+﻿import { BotItem, PackRow, AgentCardItem, LogEntry, ProcessItem, SoundscapeItem, CalDayCell, CalEventItem, CalFeedItem, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg } from "types.slint";
+import { TopBar } from "top_bar.slint";
+import { LeftSidebar } from "left_sidebar.slint";
 import { RoomCard } from "room_card.slint";
 import { ChatDrawer } from "chat_drawer.slint";
-import { PcMonitorView } from "pc_monitor.slint";
+import { AgentsView } from "agents_view.slint";
+import { LogsView } from "logs_view.slint";
+import { TaskManagerView } from "task_manager.slint";
+import { StudyView } from "study_view.slint";
+import { CalendarView } from "calendar_view.slint";
+import { TasksView } from "tasks_view.slint";
+import { StickyWallView } from "sticky_wall.slint";
 import { SettingsView } from "settings_view.slint";
 
-export { BotItem, WardrobeRow, ProcessItem, ChatMsg }
+export { BotItem, PackRow, AgentCardItem, LogEntry, ProcessItem, SoundscapeItem, CalDayCell, CalEventItem, CalFeedItem, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg }
 
 export component MainWindow inherits Window {
     title: "Miffy HQ";
-    preferred-width: 1400px;
-    preferred-height: 860px;
-    min-width: 960px;
-    min-height: 620px;
+    preferred-width: 1400px; preferred-height: 860px; min-width: 960px; min-height: 620px;
 
     in-out property <bool> is_night: false;
     in-out property <bool> auto_theme: true;
     in-out property <bool> start_at_login: false;
     in-out property <bool> pin_awake: false;
-    in-out property <int> active_tab: 0;
+    in-out property <bool> sidebar_open: false;
+    in-out property <bool> vps_live: false;
+    in-out property <float> shirt_hue: 22.0;
+    in-out property <int> active_view: 0; // 0=Dash 1=Agents 2=Logs 3=TaskMgr 4=Settings 5=Study 6=Cal 7=Tasks 8=Sticky
+    in-out property <string> log_filter: "All";
     in-out property <bool> bob_up: false;
 
     in-out property <string> clock_text: "--:--";
+    in-out property <string> live_subtitle: "Oracle-VPS & Localhost";
     in-out property <string> cpu_pill: "CPU 0%";
     in-out property <string> ram_pill: "RAM 0/0 GB";
     in-out property <string> gpu_pill: "GPU N/A";
-
     in-out property <string> cpu_detail: "0.0%";
     in-out property <string> ram_detail: "0.0 / 0.0 GB";
     in-out property <string> gpu_name: "Detecting AMD GPU...";
@@ -34,16 +43,74 @@ export component MainWindow inherits Window {
     in-out property <string> vps_status: "Oracle VPS: set [vps].ssh_host in data/config.toml";
     in-out property <string> assets_status: "Assets: 0 images loaded";
     in-out property <string> sort_mode: "cpu";
+    in-out property <string> task_action_status: "";
     in-out property <string> hermes_status: "Sleeping (Zzz)";
+
+    // Study Timer & In-App Audio
+    in-out property <bool> study_has_bg: false;
+    in-out property <image> study_bg;
+    in-out property <string> study_theme_name: "Study Room";
+    in-out property <string> study_time_text: "00:00:00";
+    in-out property <string> study_mode: "stopwatch";
+    in-out property <string> study_mode_label: "Default";
+    in-out property <bool> study_running: false;
+    in-out property <int> study_custom_mins: 45;
+    in-out property <string> study_subject: "General Focus";
+    in-out property <string> study_today_text: "0h 0m";
+    in-out property <string> study_streak_text: "0 days";
+    in-out property <string> study_week_text: "0h 0m";
+    in-out property <string> audio_status_text: "Ready — pick a soundscape";
+    in-out property <bool> audio_playing: false;
+    in-out property <int> audio_volume_pct: 70;
+    in-out property <bool> audio_loop: true;
+    in-out property <[SoundscapeItem]> soundscapes: [];
+
+    // Calendar
+    in-out property <int> cal_theme_idx: 0;
+    in-out property <string> cal_theme_name: "Warm Cream";
+    in-out property <string> cal_month_title: "December 2026";
+    in-out property <string> cal_selected_date: "2026-12-08";
+    in-out property <string> cal_selected_label: "Tue, Dec 08";
+    in-out property <string> cal_category_filter: "All";
+    in-out property <string> cal_sync_status: "";
+    in-out property <[CalDayCell]> cal_days: [];
+    in-out property <[CalEventItem]> cal_selected_events: [];
+    in-out property <[CalEventItem]> cal_yesterday_events: [];
+    in-out property <[CalFeedItem]> cal_feeds: [];
+
+    // Tasks & Exam Radar
+    in-out property <string> tasks_filter: "all";
+    in-out property <int> tasks_my_day_count: 0;
+    in-out property <int> tasks_next7_count: 0;
+    in-out property <int> tasks_all_count: 0;
+    in-out property <int> tasks_school_count: 0;
+    in-out property <int> tasks_personal_count: 0;
+    in-out property <int> tasks_projects_count: 0;
+    in-out property <int> tasks_exams_count: 0;
+    in-out property <[ExamCardItem]> exam_radar: [];
+    in-out property <[TaskCardItem]> tasks_today: [];
+    in-out property <[TaskCardItem]> tasks_tomorrow: [];
+    in-out property <[TaskCardItem]> tasks_upcoming: [];
+
+    // Sprint 4 Sticky Wall
+    in-out property <int> sticky_board_id: 1;
+    in-out property <string> sticky_board_name: "Miffy HQ Roadmap";
+    in-out property <int> sticky_new_color: 1;
+    in-out property <bool> sticky_connect_mode: false;
+    in-out property <string> sticky_status: "";
+    in-out property <[StickyBoardItem]> sticky_boards: [];
+    in-out property <[StickyCardItem]> sticky_cards: [];
+    in-out property <[StickyEdgeItem]> sticky_edges: [];
 
     in-out property <bool> drawer_open: false;
     in-out property <int> selected_bot_idx: 0;
     in-out property <string> selected_bot_name: "Developer";
     in-out property <string> selected_bot_room: "Coding Lab";
     in-out property <string> chat_context_hint: "Live PC & VPS overview attached";
-
     in-out property <[BotItem]> bots: [];
-    in-out property <[WardrobeRow]> wardrobe_rows: [];
+    in-out property <[PackRow]> pack_rows: [];
+    in-out property <[AgentCardItem]> agent_cards: [];
+    in-out property <[LogEntry]> log_entries: [];
     in-out property <[ProcessItem]> processes: [];
     in-out property <[ChatMsg]> chat_messages: [];
 
@@ -54,15 +121,64 @@ export component MainWindow inherits Window {
     callback snap_top_monitor();
     callback poll_vps_now();
     callback reload_assets();
-    callback cycle_outfit(string, int);
-    callback cycle_room(string, int);
+    callback cycle_pack(string, int);
+    callback set_shirt_hue(float);
+    callback set_log_filter(string);
     callback select_bot(int);
     callback send_chat(string);
     callback set_sort_mode(string);
+    callback set_proc_filter(string);
+    callback end_process(int, string, bool);
 
-    property <color> bg_primary: root.is_night ? #141A29 : #FAF5EB;
-    property <color> bg_panel: root.is_night ? #1D2538 : #EEDCC6;
-    property <color> border_col: root.is_night ? #2E3A54 : #C8A882;
+    callback study_set_mode(string);
+    callback study_adjust_custom(int);
+    callback study_toggle_run();
+    callback study_reset();
+    callback study_save_session();
+    callback study_set_subject(string);
+    callback study_cycle_theme(int);
+    callback audio_play_track(string);
+    callback audio_toggle_pause();
+    callback audio_stop();
+    callback audio_adjust_volume(float);
+    callback audio_toggle_loop();
+    callback audio_add_stream(string, string);
+
+    callback cal_shift_month(int);
+    callback cal_jump_today();
+    callback cal_select_date(string);
+    callback cal_set_filter(string);
+    callback cal_cycle_theme();
+    callback cal_add_event(string, string, string, string);
+    callback cal_delete_event(int);
+    callback cal_add_feed(string, string, string);
+    callback cal_delete_feed(int);
+    callback cal_sync_now();
+
+    callback tasks_set_filter(string);
+    callback tasks_add(string, string, string);
+    callback tasks_add_exam(string, string, string);
+    callback tasks_toggle(int);
+    callback tasks_delete(int);
+    callback tasks_refresh();
+
+    callback sticky_select_board(int);
+    callback sticky_create_board(string);
+    callback sticky_set_color(int);
+    callback sticky_toggle_connect();
+    callback sticky_add_card();
+    callback sticky_move_card(int, float, float);
+    callback sticky_commit_pos(int);
+    callback sticky_update_card(int, string, string, string, string, int);
+    callback sticky_toggle_check(int, int);
+    callback sticky_delete_card(int);
+    callback sticky_connect_click(int);
+    callback sticky_delete_edge(int);
+    callback sticky_clear_board();
+
+    property <color> bg_primary: root.is_night ? #111725 : #FAF5EB;
+    property <color> bg_panel: root.is_night ? #1A2234 : #EEDCC6;
+    property <color> border_col: root.is_night ? #2C3852 : #C8A882;
     property <color> text_primary: root.is_night ? #F1F5F9 : #3A2E25;
     property <color> text_muted: root.is_night ? #94A3B8 : #6E5D4F;
     property <color> accent_col: root.is_night ? #E89B4C : #7FA384;
@@ -70,140 +186,47 @@ export component MainWindow inherits Window {
     background: root.bg_primary;
 
     VerticalLayout {
-        padding: 12px;
-        spacing: 10px;
+        padding: 12px; spacing: 10px;
 
-        // TOP HEADER BAR
-        Rectangle {
-            height: 54px;
-            border-radius: 12px;
-            background: root.bg_panel;
-            border-width: 1.5px;
-            border-color: root.border_col;
-
-            HorizontalLayout {
-                padding-left: 14px; padding-right: 14px; spacing: 10px; alignment: space-between;
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    Text {
-                        text: "Miffy HQ"; font-size: 18px; font-weight: 700;
-                        color: root.text_primary; vertical-alignment: center;
-                    }
-                    Rectangle { width: 8px; background: transparent; }
-
-                    for tab_item[idx] in [
-                        { label: "HQ Office" },
-                        { label: "PC Monitor" },
-                        { label: "Settings" },
-                    ] : Rectangle {
-                        height: 34px; border-radius: 8px;
-                        background: root.active_tab == idx ? root.accent_col : transparent;
-                        border-width: 1px;
-                        border-color: root.active_tab == idx ? root.accent_col : root.border_col;
-                        TouchArea { clicked => { root.active_tab = idx; } }
-                        HorizontalLayout {
-                            padding-left: 14px; padding-right: 14px;
-                            Text {
-                                text: tab_item.label; font-size: 13px; font-weight: 600;
-                                vertical-alignment: center;
-                                color: root.active_tab == idx ? #FFFFFF : root.text_primary;
-                            }
-                        }
-                    }
-                }
-
-                HorizontalLayout {
-                    spacing: 8px;
-                    for pill in [root.cpu_pill, root.ram_pill, root.gpu_pill] : Rectangle {
-                        height: 30px; border-radius: 8px;
-                        background: root.bg_primary; border-width: 1px; border-color: root.border_col;
-                        HorizontalLayout {
-                            padding-left: 10px; padding-right: 10px;
-                            Text {
-                                text: pill; font-size: 11px; font-weight: 600;
-                                vertical-alignment: center; color: root.text_primary;
-                            }
-                        }
-                    }
-                    Text {
-                        text: root.clock_text; font-size: 13px; font-weight: 700;
-                        vertical-alignment: center; color: root.text_primary;
-                    }
-                    Rectangle {
-                        height: 32px; border-radius: 8px;
-                        background: root.bg_primary; border-width: 1px; border-color: root.border_col;
-                        TouchArea { clicked => { root.toggle_theme(); } }
-                        HorizontalLayout {
-                            padding-left: 12px; padding-right: 12px;
-                            Text {
-                                text: root.is_night ? "Night" : "Day";
-                                font-size: 12px; font-weight: 700;
-                                vertical-alignment: center; color: root.accent_col;
-                            }
-                        }
-                    }
-                }
-            }
+        TopBar {
+            is_night: root.is_night; sidebar_open: root.sidebar_open; vps_live: root.vps_live;
+            active_view: root.active_view; live_subtitle: root.live_subtitle;
+            toggle_sidebar => { root.sidebar_open = !root.sidebar_open; }
+            select_view(v) => { root.active_view = v; root.sidebar_open = false; }
+            toggle_theme => { root.toggle_theme(); }
         }
 
-        // TAB 0: HQ OFFICE + CHAT DRAWER + BOTTOM DOCK
-        if root.active_tab == 0 : VerticalLayout {
-            vertical-stretch: 1;
-            spacing: 10px;
-
+        if root.active_view == 0 : VerticalLayout {
+            vertical-stretch: 1; spacing: 10px;
             HorizontalLayout {
-                vertical-stretch: 1;
-                spacing: 10px;
-
+                vertical-stretch: 1; spacing: 10px;
                 VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 10px;
-
+                    horizontal-stretch: 1; spacing: 10px;
                     HorizontalLayout {
                         vertical-stretch: 1; spacing: 10px;
                         for idx in [0, 1, 4] : RoomCard {
-                            horizontal-stretch: 1;
-                            bot: root.bots[idx];
-                            is_night: root.is_night;
-                            bob_up: root.bob_up;
-                            selected: root.drawer_open && root.selected_bot_idx == idx;
-                            clicked => { root.select_bot(idx); }
+                            horizontal-stretch: 1; bot: root.bots[idx]; is_night: root.is_night; bob_up: root.bob_up;
+                            selected: root.drawer_open && root.selected_bot_idx == idx; clicked => { root.select_bot(idx); }
                         }
                     }
                     HorizontalLayout {
                         vertical-stretch: 1; spacing: 10px;
                         for idx in [3, 2] : RoomCard {
-                            horizontal-stretch: 1;
-                            bot: root.bots[idx];
-                            is_night: root.is_night;
-                            bob_up: root.bob_up;
-                            selected: root.drawer_open && root.selected_bot_idx == idx;
-                            clicked => { root.select_bot(idx); }
+                            horizontal-stretch: 1; bot: root.bots[idx]; is_night: root.is_night; bob_up: root.bob_up;
+                            selected: root.drawer_open && root.selected_bot_idx == idx; clicked => { root.select_bot(idx); }
                         }
                     }
                 }
-
                 if root.drawer_open : ChatDrawer {
-                    is_night: root.is_night;
-                    bot_name: root.selected_bot_name;
-                    bot_room: root.selected_bot_room;
-                    hermes_status: root.hermes_status;
-                    context_hint: root.chat_context_hint;
-                    messages: root.chat_messages;
-                    close_drawer => { root.drawer_open = false; }
-                    send_chat(msg) => { root.send_chat(msg); }
+                    is_night: root.is_night; bot_name: root.selected_bot_name; bot_room: root.selected_bot_room;
+                    hermes_status: root.hermes_status; context_hint: root.chat_context_hint; messages: root.chat_messages;
+                    close_drawer => { root.drawer_open = false; } send_chat(msg) => { root.send_chat(msg); }
                 }
             }
-
             HorizontalLayout {
-                height: 76px;
-                spacing: 8px;
+                height: 76px; spacing: 8px;
                 for bot[idx] in root.bots : Rectangle {
-                    horizontal-stretch: 1;
-                    border-radius: 10px;
-                    background: root.bg_panel;
-                    border-width: 1.5px;
+                    horizontal-stretch: 1; border-radius: 10px; background: root.bg_panel; border-width: 1.5px;
                     border-color: root.selected_bot_idx == idx && root.drawer_open ? root.accent_col : root.border_col;
                     TouchArea { clicked => { root.select_bot(idx); } }
                     VerticalLayout {
@@ -211,12 +234,7 @@ export component MainWindow inherits Window {
                         HorizontalLayout {
                             alignment: space-between;
                             Text { text: bot.name; font-size: 13px; font-weight: 700; color: root.text_primary; }
-                            Text {
-                                text: bot.status; font-size: 10px; font-weight: 700;
-                                color: bot.status == "ACTIVE" ? #7FA384
-                                     : bot.status == "ALERT" ? #D95B5B
-                                     : root.accent_col;
-                            }
+                            Text { text: bot.status; font-size: 10px; font-weight: 700; color: bot.status == "ACTIVE" ? #5E9B6E : bot.status == "ALERT" ? #D95B5B : root.accent_col; }
                         }
                         Text { text: "Last: " + bot.last_run; font-size: 10px; color: root.text_muted; overflow: elide; }
                         Text { text: "Next: " + bot.next_run; font-size: 10px; color: root.text_muted; overflow: elide; }
@@ -225,39 +243,118 @@ export component MainWindow inherits Window {
             }
         }
 
-        // TAB 1: REAL-TIME PC MONITOR
-        if root.active_tab == 1 : PcMonitorView {
-            vertical-stretch: 1;
-            is_night: root.is_night;
-            cpu_detail: root.cpu_detail;
-            ram_detail: root.ram_detail;
-            gpu_name: root.gpu_name;
-            gpu_vram_text: root.gpu_vram_text;
-            net_detail: root.net_detail;
-            sort_mode: root.sort_mode;
-            processes: root.processes;
-            set_sort_mode(m) => { root.set_sort_mode(m); }
+        if root.active_view == 1 : AgentsView {
+            vertical-stretch: 1; is_night: root.is_night; agent_cards: root.agent_cards;
+            open_agent_chat(idx) => { root.active_view = 0; root.select_bot(idx); }
         }
 
-        // TAB 2: SETTINGS + WARDROBE
-        if root.active_tab == 2 : SettingsView {
-            vertical-stretch: 1;
-            is_night: root.is_night;
-            auto_theme: root.auto_theme;
-            start_at_login: root.start_at_login;
-            pin_awake: root.pin_awake;
-            monitor_info: root.monitor_info;
-            vps_status: root.vps_status;
-            assets_status: root.assets_status;
-            wardrobe_rows: root.wardrobe_rows;
-            toggle_auto_theme => { root.toggle_auto_theme(); }
-            toggle_startup => { root.toggle_startup(); }
-            toggle_pin_awake => { root.toggle_pin_awake(); }
-            snap_top_monitor => { root.snap_top_monitor(); }
+        if root.active_view == 2 : LogsView {
+            vertical-stretch: 1; is_night: root.is_night; log_filter: root.log_filter;
+            vps_status: root.vps_status; log_entries: root.log_entries;
+            set_log_filter(f) => { root.log_filter = f; root.set_log_filter(f); }
             poll_vps_now => { root.poll_vps_now(); }
-            reload_assets => { root.reload_assets(); }
-            cycle_outfit(id, d) => { root.cycle_outfit(id, d); }
-            cycle_room(id, d) => { root.cycle_room(id, d); }
         }
+
+        if root.active_view == 3 : TaskManagerView {
+            vertical-stretch: 1; is_night: root.is_night;
+            cpu_detail: root.cpu_detail; ram_detail: root.ram_detail; gpu_name: root.gpu_name;
+            gpu_vram_text: root.gpu_vram_text; net_detail: root.net_detail; sort_mode: root.sort_mode;
+            action_status: root.task_action_status; processes: root.processes;
+            set_sort_mode(m) => { root.set_sort_mode(m); } set_proc_filter(q) => { root.set_proc_filter(q); }
+            end_process(pid, name, force) => { root.end_process(pid, name, force); }
+        }
+
+        if root.active_view == 4 : SettingsView {
+            vertical-stretch: 1; is_night: root.is_night; auto_theme: root.auto_theme; start_at_login: root.start_at_login;
+            pin_awake: root.pin_awake; shirt_hue: root.shirt_hue; monitor_info: root.monitor_info;
+            vps_status: root.vps_status; assets_status: root.assets_status; pack_rows: root.pack_rows;
+            toggle_auto_theme => { root.toggle_auto_theme(); } toggle_startup => { root.toggle_startup(); }
+            toggle_pin_awake => { root.toggle_pin_awake(); } snap_top_monitor => { root.snap_top_monitor(); }
+            poll_vps_now => { root.poll_vps_now(); } reload_assets => { root.reload_assets(); }
+            cycle_pack(id, d) => { root.cycle_pack(id, d); } set_shirt_hue(h) => { root.set_shirt_hue(h); }
+        }
+
+        if root.active_view == 5 : StudyView {
+            vertical-stretch: 1; is_night: root.is_night;
+            has_bg: root.study_has_bg; bg_image: root.study_bg; theme_name: root.study_theme_name;
+            time_text: root.study_time_text; mode: root.study_mode; mode_label: root.study_mode_label;
+            running: root.study_running; custom_mins: root.study_custom_mins; subject: root.study_subject;
+            today_text: root.study_today_text; streak_text: root.study_streak_text; week_text: root.study_week_text;
+            audio_status: root.audio_status_text; audio_playing: root.audio_playing;
+            audio_volume_pct: root.audio_volume_pct; audio_loop: root.audio_loop; soundscapes: root.soundscapes;
+            set_mode(m) => { root.study_set_mode(m); } adjust_custom(d) => { root.study_adjust_custom(d); }
+            toggle_run => { root.study_toggle_run(); } reset_timer => { root.study_reset(); }
+            save_session => { root.study_save_session(); } set_subject(s) => { root.study_set_subject(s); }
+            cycle_theme(d) => { root.study_cycle_theme(d); } play_track(id) => { root.audio_play_track(id); }
+            toggle_audio_pause => { root.audio_toggle_pause(); } stop_audio => { root.audio_stop(); }
+            adjust_volume(d) => { root.audio_adjust_volume(d); } toggle_loop => { root.audio_toggle_loop(); }
+            add_stream(t, u) => { root.audio_add_stream(t, u); }
+        }
+
+        if root.active_view == 6 : CalendarView {
+            vertical-stretch: 1; is_night: root.is_night;
+            theme_idx: root.cal_theme_idx; theme_name: root.cal_theme_name;
+            month_title: root.cal_month_title; selected_date: root.cal_selected_date;
+            selected_label: root.cal_selected_label; category_filter: root.cal_category_filter;
+            sync_status: root.cal_sync_status; days: root.cal_days;
+            selected_events: root.cal_selected_events; yesterday_events: root.cal_yesterday_events;
+            feeds: root.cal_feeds;
+            shift_month(d) => { root.cal_shift_month(d); } jump_today => { root.cal_jump_today(); }
+            select_date(d) => { root.cal_select_date(d); } set_filter(f) => { root.cal_set_filter(f); }
+            cycle_theme => { root.cal_cycle_theme(); } add_event(t, d, tm, c) => { root.cal_add_event(t, d, tm, c); }
+            delete_event(id) => { root.cal_delete_event(id); } add_feed(p, l, u) => { root.cal_add_feed(p, l, u); }
+            delete_feed(id) => { root.cal_delete_feed(id); } sync_now => { root.cal_sync_now(); }
+        }
+
+        if root.active_view == 7 : TasksView {
+            vertical-stretch: 1; is_night: root.is_night;
+            active_filter: root.tasks_filter;
+            my_day_count: root.tasks_my_day_count; next7_count: root.tasks_next7_count;
+            all_count: root.tasks_all_count; school_count: root.tasks_school_count;
+            personal_count: root.tasks_personal_count; projects_count: root.tasks_projects_count;
+            exams_count: root.tasks_exams_count;
+            exam_radar: root.exam_radar;
+            today_items: root.tasks_today; tomorrow_items: root.tasks_tomorrow; upcoming_items: root.tasks_upcoming;
+            set_filter(f) => { root.tasks_set_filter(f); }
+            add_task(t, b, l) => { root.tasks_add(t, b, l); }
+            add_exam(t, d, c) => { root.tasks_add_exam(t, d, c); }
+            toggle_task(id) => { root.tasks_toggle(id); }
+            delete_task(id) => { root.tasks_delete(id); }
+        }
+
+        if root.active_view == 8 : StickyWallView {
+            vertical-stretch: 1; is_night: root.is_night;
+            active_board_id: root.sticky_board_id; board_name: root.sticky_board_name;
+            new_color_idx: root.sticky_new_color; connect_mode: root.sticky_connect_mode;
+            status_text: root.sticky_status; boards: root.sticky_boards;
+            cards: root.sticky_cards; edges: root.sticky_edges;
+            select_board(id) => { root.sticky_select_board(id); }
+            create_board(n) => { root.sticky_create_board(n); }
+            set_new_color(i) => { root.sticky_set_color(i); }
+            toggle_connect => { root.sticky_toggle_connect(); }
+            add_card => { root.sticky_add_card(); }
+            move_card(id, x, y) => { root.sticky_move_card(id, x, y); }
+            commit_pos(id) => { root.sticky_commit_pos(id); }
+            update_card(id, t, i1, i2, i3, c) => { root.sticky_update_card(id, t, i1, i2, i3, c); }
+            toggle_check(id, s) => { root.sticky_toggle_check(id, s); }
+            delete_card(id) => { root.sticky_delete_card(id); }
+            connect_click(id) => { root.sticky_connect_click(id); }
+            delete_edge(id) => { root.sticky_delete_edge(id); }
+            clear_board => { root.sticky_clear_board(); }
+        }
+    }
+
+    if root.sidebar_open : Rectangle {
+        x: 0px; y: 78px; width: root.width; height: root.height - 78px; background: #00000044;
+        TouchArea { clicked => { root.sidebar_open = false; } }
+    }
+
+    LeftSidebar {
+        x: root.sidebar_open ? 12px : -280px; y: 80px; width: 264px; height: root.height - 92px;
+        animate x { duration: 220ms; easing: ease-out; }
+        is_night: root.is_night; active_view: root.active_view;
+        clock_text: root.clock_text; cpu_pill: root.cpu_pill; ram_pill: root.ram_pill; gpu_pill: root.gpu_pill;
+        close_sidebar => { root.sidebar_open = false; }
+        select_view(v) => { root.active_view = v; root.sidebar_open = false; }
     }
 }

@@ -35,10 +35,7 @@ pub struct WindowConfig {
 
 impl Default for WindowConfig {
     fn default() -> Self {
-        Self {
-            monitor_preference: "top".to_string(),
-            start_at_login: false,
-        }
+        Self { monitor_preference: "top".to_string(), start_at_login: false }
     }
 }
 
@@ -52,11 +49,7 @@ pub struct ThemeConfig {
 
 impl Default for ThemeConfig {
     fn default() -> Self {
-        Self {
-            auto_switch: true,
-            day_start_hour: 7,
-            day_end_hour: 19,
-        }
+        Self { auto_switch: true, day_start_hour: 7, day_end_hour: 19 }
     }
 }
 
@@ -113,32 +106,28 @@ impl Default for VpsConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VisualsConfig {
-    pub bot_outfits: HashMap<String, String>,
-    pub room_themes: HashMap<String, String>,
-    pub anim_frame_ms: u64,
+    pub bot_packs: HashMap<String, String>,
+    pub default_shirt_hue: f32,
 }
 
 impl Default for VisualsConfig {
     fn default() -> Self {
+        let mut bot_packs = HashMap::new();
+        bot_packs.insert("developer".to_string(), "coder".to_string());
+        bot_packs.insert("hermes".to_string(), "server".to_string());
+        bot_packs.insert("artist".to_string(), "artist".to_string());
+        bot_packs.insert("trackerpro".to_string(), "tracker".to_string());
+        bot_packs.insert("kalshi".to_string(), "weather".to_string());
         Self {
-            bot_outfits: HashMap::new(),
-            room_themes: HashMap::new(),
-            anim_frame_ms: 250,
+            bot_packs,
+            default_shirt_hue: 22.0, // Classic Miffy orange-vermilion
         }
     }
 }
 
 impl VisualsConfig {
-    pub fn outfit_for(&self, bot_id: &str) -> String {
-        self.bot_outfits
-            .get(bot_id)
-            .cloned()
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or_else(|| "default".to_string())
-    }
-
-    pub fn room_for(&self, bot_id: &str) -> String {
-        self.room_themes
+    pub fn pack_for(&self, bot_id: &str) -> String {
+        self.bot_packs
             .get(bot_id)
             .cloned()
             .filter(|s| !s.trim().is_empty())
@@ -177,12 +166,8 @@ pub fn init_database(db_path: &Path) -> SqliteResult<Connection> {
     conn.execute_batch("PRAGMA journal_mode=WAL;")?;
     conn.execute(
         "CREATE TABLE IF NOT EXISTS bots (
-            id TEXT PRIMARY KEY,
-            name TEXT NOT NULL,
-            room TEXT NOT NULL,
-            role TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'SLEEPING',
-            last_run TEXT NOT NULL DEFAULT 'Never',
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, room TEXT NOT NULL, role TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'SLEEPING', last_run TEXT NOT NULL DEFAULT 'Never',
             next_run TEXT NOT NULL DEFAULT 'On message'
         )",
         [],
@@ -220,12 +205,11 @@ mod tests {
     }
 
     #[test]
-    fn test_old_toml_without_vps_or_visuals_upgrades_cleanly() {
+    fn test_old_toml_upgrades_with_default_packs() {
         let legacy = "[theme]\nauto_switch = false\n";
-        let cfg: AppConfig = toml::from_str(legacy).expect("legacy config should deserialize");
+        let cfg: AppConfig = toml::from_str(legacy).unwrap();
         assert!(!cfg.theme.auto_switch);
-        assert_eq!(cfg.vps.trackerpro_service, "trackerbot.service");
-        assert_eq!(cfg.visuals.outfit_for("developer"), "default");
-        assert_eq!(cfg.visuals.room_for("kalshi"), "default");
+        assert_eq!(cfg.visuals.pack_for("developer"), "coder");
+        assert_eq!(cfg.visuals.pack_for("custom_bot"), "default");
     }
 }

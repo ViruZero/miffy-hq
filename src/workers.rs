@@ -1,8 +1,9 @@
-﻿use crate::app_state::{apply_bots_to_ui, bot_meta_by_index, to_slint_chat, SharedBotUiState};
+﻿use crate::app_state::{apply_agents_and_logs, apply_bots_to_ui, bot_meta_by_index, to_slint_chat, SharedBotUiState};
 use crate::bots_ssh;
 use crate::config::{self, AppConfig};
 use crate::hermes_manager::HermesManager;
 use crate::sysmon::SysMonitor;
+use crate::task_mgr;
 use crate::{MainWindow, ProcessItem};
 use slint::{ModelRc, SharedString, VecModel, Weak};
 use std::path::PathBuf;
@@ -11,13 +12,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub fn spawn_chat_turn(
-    ui_weak: Weak<MainWindow>,
-    hermes: HermesManager,
-    selected_bot_idx: Arc<Mutex<i32>>,
-    bot_id: &'static str,
-    bot_name: &'static str,
-    prompt: String,
-    live_context: String,
+    ui_weak: Weak<MainWindow>, hermes: HermesManager, selected_bot_idx: Arc<Mutex<i32>>,
+    bot_id: &'static str, bot_name: &'static str, prompt: String, live_context: String,
 ) {
     std::thread::spawn(move || {
         let _ = hermes.send_chat(bot_id, bot_name, &prompt, Some(live_context));
@@ -25,42 +21,47 @@ pub fn spawn_chat_turn(
         let (cur_id, cur_name, _, _) = bot_meta_by_index(cur_idx);
         let refreshed = hermes.get_display_history(cur_id, cur_name);
         let _ = slint::invoke_from_event_loop(move || {
+            if let Some(u) = ui_weak.upgrade() { u.set_chat_messages(to_slint_chat(refreshed)); }
+        });
+    });
+}
+
+pub fn spawn_end_process(ui_weak: Weak<MainWindow>, pid: u32, name: String, force: bool) {
+    std::thread::spawn(move || {
+        let msg = match task_mgr::terminate_process(pid, &name, force) {
+            Ok(ok) => ok,
+            Err(err) => err,
+        };
+        let _ = slint::invoke_from_event_loop(move || {
             if let Some(u) = ui_weak.upgrade() {
-                u.set_chat_messages(to_slint_chat(refreshed));
+                u.set_task_action_status(SharedString::from(msg));
             }
         });
     });
 }
 
 pub fn spawn_vps_poll_once(
-    ui_weak: Weak<MainWindow>,
-    cfg_path: PathBuf,
-    cfg: Arc<Mutex<AppConfig>>,
-    bots_state: Arc<Mutex<SharedBotUiState>>,
+    ui_weak: Weak<MainWindow>, cfg_path: PathBuf,
+    cfg: Arc<Mutex<AppConfig>>, bots_state: Arc<Mutex<SharedBotUiState>>,
 ) {
     std::thread::spawn(move || {
         let live_cfg = config::load_or_create_config(&cfg_path);
         let snap = bots_ssh::poll_vps(&live_cfg.vps);
-        let updated = {
-            let mut st = bots_state.lock().unwrap();
-            st.vps = snap;
-            st.clone()
-        };
+        let updated = { let mut st = bots_state.lock().unwrap(); st.vps = snap; st.clone() };
         let vis = cfg.lock().unwrap().visuals.clone();
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(u) = ui_weak.upgrade() {
                 u.set_vps_status(SharedString::from(updated.vps.connection_note.clone()));
-                apply_bots_to_ui(&u, &updated, &vis, 0);
+                apply_bots_to_ui(&u, &updated, &vis, 0, 0);
+                apply_agents_and_logs(&u, &updated, &vis);
             }
         });
     });
 }
 
 pub fn spawn_hermes_watchdog(
-    ui_weak: Weak<MainWindow>,
-    hermes: HermesManager,
-    cfg: Arc<Mutex<AppConfig>>,
-    bots_state: Arc<Mutex<SharedBotUiState>>,
+    ui_weak: Weak<MainWindow>, hermes: HermesManager,
+    cfg: Arc<Mutex<AppConfig>>, bots_state: Arc<Mutex<SharedBotUiState>>,
 ) {
     std::thread::spawn(move || {
         let mut last_header = String::new();
@@ -68,30 +69,25 @@ pub fn spawn_hermes_watchdog(
         loop {
             std::thread::sleep(Duration::from_secs(1));
             let (header, badge, last_run, next_run) = hermes.tick_watchdog();
-            let header_changed = header != last_header;
-            let dock_changed = (badge.clone(), last_run.clone(), next_run.clone()) != last_dock;
-            if !header_changed && !dock_changed {
-                continue;
-            }
+            let h_chg = header != last_header;
+            let d_chg = (badge.clone(), last_run.clone(), next_run.clone()) != last_dock;
+            if !h_chg && !d_chg { continue; }
             last_header = header.clone();
             last_dock = (badge.clone(), last_run.clone(), next_run.clone());
 
             let updated = {
                 let mut st = bots_state.lock().unwrap();
-                st.hermes_status = badge;
-                st.hermes_last = last_run;
-                st.hermes_next = next_run;
+                st.hermes_status = badge; st.hermes_last = last_run; st.hermes_next = next_run;
                 st.clone()
             };
             let vis = cfg.lock().unwrap().visuals.clone();
             let weak = ui_weak.clone();
             let _ = slint::invoke_from_event_loop(move || {
                 let Some(u) = weak.upgrade() else { return; };
-                if header_changed {
-                    u.set_hermes_status(SharedString::from(header));
-                }
-                if dock_changed {
-                    apply_bots_to_ui(&u, &updated, &vis, 0);
+                if h_chg { u.set_hermes_status(SharedString::from(header)); }
+                if d_chg {
+                    apply_bots_to_ui(&u, &updated, &vis, 0, 0);
+                    apply_agents_and_logs(&u, &updated, &vis);
                 }
             });
         }
@@ -99,10 +95,8 @@ pub fn spawn_hermes_watchdog(
 }
 
 pub fn spawn_vps_poller(
-    ui_weak: Weak<MainWindow>,
-    cfg_path: PathBuf,
-    cfg: Arc<Mutex<AppConfig>>,
-    bots_state: Arc<Mutex<SharedBotUiState>>,
+    ui_weak: Weak<MainWindow>, cfg_path: PathBuf,
+    cfg: Arc<Mutex<AppConfig>>, bots_state: Arc<Mutex<SharedBotUiState>>,
 ) {
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(2));
@@ -110,21 +104,18 @@ pub fn spawn_vps_poller(
             let live_cfg = config::load_or_create_config(&cfg_path);
             let interval = live_cfg.vps.poll_interval_seconds.max(10);
             let snap = bots_ssh::poll_vps(&live_cfg.vps);
-
             let (changed, updated) = {
                 let mut st = bots_state.lock().unwrap();
-                let diff = st.vps != snap;
-                st.vps = snap;
-                (diff, st.clone())
+                let diff = st.vps != snap; st.vps = snap; (diff, st.clone())
             };
-
             if changed {
                 let vis = cfg.lock().unwrap().visuals.clone();
                 let weak = ui_weak.clone();
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(u) = weak.upgrade() {
                         u.set_vps_status(SharedString::from(updated.vps.connection_note.clone()));
-                        apply_bots_to_ui(&u, &updated, &vis, 0);
+                        apply_bots_to_ui(&u, &updated, &vis, 0, 0);
+                        apply_agents_and_logs(&u, &updated, &vis);
                     }
                 });
             }
@@ -135,7 +126,8 @@ pub fn spawn_vps_poller(
 
 pub fn spawn_sysmon_worker(
     ui_weak: Weak<MainWindow>,
-    sort_by_mem: Arc<Mutex<bool>>,
+    sort_mode: Arc<Mutex<String>>,
+    proc_filter: Arc<Mutex<String>>,
     pc_summary: Arc<Mutex<String>>,
 ) {
     std::thread::spawn(move || {
@@ -143,15 +135,12 @@ pub fn spawn_sysmon_worker(
         let interval = 1.5;
         loop {
             std::thread::sleep(Duration::from_millis(1500));
-            let by_mem = *sort_by_mem.lock().unwrap();
-            let snap = monitor.sample(interval, by_mem);
+            let mode = sort_mode.lock().unwrap().clone();
+            let filter = proc_filter.lock().unwrap().clone();
+            let mut snap = monitor.sample(interval, mode == "mem");
 
-            let top3: Vec<String> = snap
-                .top_processes
-                .iter()
-                .take(3)
-                .map(|p| format!("{} ({:.1}% CPU, {} MB)", p.name, p.cpu_pct, p.mem_mb))
-                .collect();
+            let top3: Vec<String> = snap.top_processes.iter().take(3)
+                .map(|p| format!("{} ({:.1}% CPU, {} MB)", p.name, p.cpu_pct, p.mem_mb)).collect();
             let gpu_tag = if snap.gpu.is_amd { "AMD" } else { "GPU" };
             *pc_summary.lock().unwrap() = format!(
                 "Local Windows PC Telemetry:\n- CPU: {:.1}% | RAM: {:.1}/{:.1} GB\n- {}: {} ({:.0}% util, {}/{} MB VRAM)\n- Net: RX {:.0} KB/s, TX {:.0} KB/s\n- Top processes: {}",
@@ -159,6 +148,21 @@ pub fn spawn_sysmon_worker(
                 snap.gpu.gpu_util_pct, snap.gpu.vram_used_mb, snap.gpu.vram_total_mb,
                 snap.rx_kbps, snap.tx_kbps, top3.join(", ")
             );
+
+            if mode == "name" {
+                snap.top_processes.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+            }
+
+            let proc_rows: Vec<(u32, String, f32, u64, bool)> = snap
+                .top_processes
+                .into_iter()
+                .filter(|p| task_mgr::matches_filter(&p.name, p.pid, &filter))
+                .take(40)
+                .map(|p| {
+                    let prot = task_mgr::is_protected_process(&p.name, p.pid);
+                    (p.pid, p.name, p.cpu_pct, p.mem_mb, prot)
+                })
+                .collect();
 
             let weak = ui_weak.clone();
             let _ = slint::invoke_from_event_loop(move || {
@@ -174,16 +178,14 @@ pub fn spawn_sysmon_worker(
                 u.set_gpu_vram_text(SharedString::from(format!("{:.0}% | {} / {} MB", snap.gpu.gpu_util_pct, snap.gpu.vram_used_mb, snap.gpu.vram_total_mb)));
                 u.set_net_detail(SharedString::from(format!("RX {:.0} KB/s  •  TX {:.0} KB/s", snap.rx_kbps, snap.tx_kbps)));
 
-                let proc_items: Vec<ProcessItem> = snap
-                    .top_processes
-                    .into_iter()
-                    .map(|p| ProcessItem {
-                        pid: SharedString::from(p.pid.to_string()),
-                        name: SharedString::from(p.name),
-                        cpu: SharedString::from(format!("{:.1}%", p.cpu_pct)),
-                        mem: SharedString::from(format!("{} MB", p.mem_mb)),
-                    })
-                    .collect();
+                let proc_items: Vec<ProcessItem> = proc_rows.into_iter().map(|(pid, name, cpu, mem, prot)| ProcessItem {
+                    pid_num: pid as i32,
+                    pid: SharedString::from(pid.to_string()),
+                    name: SharedString::from(name),
+                    cpu: SharedString::from(format!("{:.1}%", cpu)),
+                    mem: SharedString::from(format!("{} MB", mem)),
+                    is_protected: prot,
+                }).collect();
                 u.set_processes(ModelRc::from(Rc::new(VecModel::from(proc_items))));
             });
         }

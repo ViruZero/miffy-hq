@@ -106,7 +106,7 @@ impl SysMonitor {
         } else {
             procs.sort_by(|a, b| b.cpu_pct.total_cmp(&a.cpu_pct));
         }
-        procs.truncate(15);
+        procs.truncate(60);
 
         SystemSnapshot {
             cpu_pct,
@@ -133,3 +133,4 @@ mod tests {
         assert_eq!(ring.len(), 60);
     }
 }
+

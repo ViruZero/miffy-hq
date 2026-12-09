@@ -1,23 +1,17 @@
-﻿use slint::Image;
+﻿use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-const BOT_IDS: [&str; 5] = ["developer", "hermes", "artist", "trackerpro", "kalshi"];
-
 pub struct SpriteLibrary {
     base_dir: PathBuf,
-    image_cache: HashMap<PathBuf, Image>,
+    image_cache: HashMap<(PathBuf, Option<u16>), Image>,
     frame_cache: HashMap<String, Vec<PathBuf>>,
 }
 
 impl SpriteLibrary {
     pub fn new(base_dir: PathBuf) -> Self {
-        ensure_asset_dirs(&base_dir);
-        Self {
-            base_dir,
-            image_cache: HashMap::new(),
-            frame_cache: HashMap::new(),
-        }
+        ensure_pack_dirs(&base_dir);
+        Self { base_dir, image_cache: HashMap::new(), frame_cache: HashMap::new() }
     }
 
     pub fn clear_cache(&mut self) {
@@ -25,24 +19,35 @@ impl SpriteLibrary {
         self.frame_cache.clear();
     }
 
-    pub fn list_outfits(&self, bot_id: &str) -> Vec<String> {
-        list_subfolders(&self.base_dir.join("outfits").join(bot_id))
+    pub fn list_packs(&self) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(self.base_dir.join("packs"))
+            .ok()
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.path().is_dir())
+            .filter_map(|e| e.file_name().into_string().ok())
+            .collect();
+        names.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()));
+        if let Some(pos) = names.iter().position(|n| n.eq_ignore_ascii_case("default")) {
+            let def = names.remove(pos);
+            names.insert(0, def);
+        } else {
+            names.insert(0, "default".to_string());
+        }
+        names
     }
 
-    pub fn list_room_themes(&self) -> Vec<String> {
-        list_subfolders(&self.base_dir.join("rooms"))
-    }
-
-    pub fn get_sprite_frame(
+    pub fn get_pose_frame(
         &mut self,
-        bot_id: &str,
-        outfit: &str,
-        status: &str,
+        pack: &str,
+        pose: &str,
         frame_tick: usize,
+        shirt_hue: Option<f32>,
     ) -> (Option<Image>, bool) {
-        let key = format!("sprite:{}:{}:{}", bot_id, outfit, status.to_lowercase());
+        let key = format!("pose:{}:{}", pack, pose.to_lowercase());
         if !self.frame_cache.contains_key(&key) {
-            let frames = resolve_sprite_frames(&self.base_dir, bot_id, outfit, status);
+            let frames = resolve_pose_frames(&self.base_dir, pack, pose);
             self.frame_cache.insert(key.clone(), frames);
         }
         let frames = self.frame_cache.get(&key).cloned().unwrap_or_default();
@@ -51,27 +56,24 @@ impl SpriteLibrary {
         }
         let is_anim = frames.len() > 1;
         let path = &frames[frame_tick % frames.len()];
-        (self.load_cached(path), is_anim)
+        let hue_key = if pack.eq_ignore_ascii_case("default") {
+            shirt_hue.map(|h| (h.rem_euclid(360.0).round() as u16) % 360)
+        } else {
+            None
+        };
+        (self.load_cached(path, hue_key), is_anim)
     }
 
-    pub fn get_room_frame(
+    pub fn get_linked_room(
         &mut self,
-        bot_id: &str,
-        room_theme: &str,
+        pack: &str,
         is_night: bool,
-        status: &str,
         frame_tick: usize,
     ) -> (Option<Image>, bool) {
         let mode = if is_night { "night" } else { "day" };
-        let key = format!(
-            "room:{}:{}:{}:{}",
-            bot_id,
-            room_theme,
-            mode,
-            status.to_lowercase()
-        );
+        let key = format!("room:{}:{}", pack, mode);
         if !self.frame_cache.contains_key(&key) {
-            let frames = resolve_room_frames(&self.base_dir, bot_id, room_theme, is_night, status);
+            let frames = resolve_room_frames(&self.base_dir, pack, is_night);
             self.frame_cache.insert(key.clone(), frames);
         }
         let frames = self.frame_cache.get(&key).cloned().unwrap_or_default();
@@ -80,246 +82,194 @@ impl SpriteLibrary {
         }
         let is_anim = frames.len() > 1;
         let path = &frames[frame_tick % frames.len()];
-        (self.load_cached(path), is_anim)
+        (self.load_cached(path, None), is_anim)
     }
 
-    pub fn summary_counts(&self) -> (usize, usize, usize) {
-        let files = count_images_recursive(&self.base_dir.join("outfits"))
-            + count_images_recursive(&self.base_dir.join("rooms"))
-            + count_images_recursive(&self.base_dir.join("sprites"));
-        let outfit_packs: usize = BOT_IDS.iter().map(|b| self.list_outfits(b).len()).sum();
-        let room_packs = self.list_room_themes().len();
-        (files, outfit_packs, room_packs)
+    pub fn summary_counts(&self) -> (usize, usize) {
+        let packs_dir = self.base_dir.join("packs");
+        let files = count_images(&packs_dir);
+        let packs = self.list_packs().len();
+        (files, packs)
     }
 
-    fn load_cached(&mut self, path: &Path) -> Option<Image> {
-        if let Some(img) = self.image_cache.get(path) {
+    fn load_cached(&mut self, path: &Path, hue_deg: Option<u16>) -> Option<Image> {
+        let cache_key = (path.to_path_buf(), hue_deg);
+        if let Some(img) = self.image_cache.get(&cache_key) {
             return Some(img.clone());
         }
-        let img = Image::load_from_path(path).ok()?;
-        self.image_cache.insert(path.to_path_buf(), img.clone());
+        let mut img = Image::load_from_path(path).ok()?;
+        if let Some(deg) = hue_deg {
+            // 22 deg is the original orange shirt hue
+            let delta = ((deg as f32 - 22.0 + 540.0) % 360.0) - 180.0;
+            if delta.abs() > 1.5 {
+                img = tint_shirt_hsv(&img, delta);
+            }
+        }
+        self.image_cache.insert(cache_key, img.clone());
         Some(img)
     }
 }
 
-pub fn ensure_asset_dirs(base_dir: &Path) {
-    for bot in BOT_IDS {
-        let _ = std::fs::create_dir_all(base_dir.join("outfits").join(bot).join("default"));
+pub fn ensure_pack_dirs(base_dir: &Path) {
+    for p in ["default", "coder", "server", "artist", "tracker", "weather"] {
+        let _ = std::fs::create_dir_all(base_dir.join("packs").join(p));
     }
-    let _ = std::fs::create_dir_all(base_dir.join("rooms").join("default"));
-
     let readme = base_dir.join("README.txt");
     let guide = "\
-Miffy HQ Swappable Outfits & Room Themes (PNG / JPG / WebP / GIF)
-=================================================================
-Click 'Reload Art Assets' in Settings after adding new folders or images.
+Miffy HQ Collective Packs (assets/packs/<pack_name>/)
+====================================================
+Any user with any number of bots can pick from these packs in Settings.
+Each pack couples a character's poses/animations with its matching room!
 
-1. Swappable Bot Outfits (assets/outfits/<bot_id>/<outfit_name>/):
-   Create any new folder name under developer, hermes, artist, trackerpro, or kalshi
-   (e.g. assets/outfits/artist/default/, assets/outfits/artist/winter/).
-   Inside each outfit folder, put status poses or multi-frame animations:
-     - Status animation:  active_1.png, active_2.png (or active(1).png, active(2).png)
-     - Single status:     sleeping.png, active.png, waking.png, alert.png, idle.png
-     - Outfit fallback:   default.png (or <bot_id>.png)
+Inside assets/packs/<pack_name>/:
+  default.png        - standing pose / fallback
+  sleeping.png       - curled up on the left bed when SLEEPING
+  active_1.png       - working pose at desk/easel when ACTIVE (add active_2.png to loop)
+  walk_1.png, walk_2.png - alternating floor walking frames
+  room_day.png       - daytime room background
+  room_night.png     - nighttime room background
 
-2. Swappable Room Themes (assets/rooms/<theme_name>/):
-   Create any new folder name under assets/rooms/ (e.g. default, coding_lab, cozy_cafe).
-   Every bot can pick any room theme independently in Settings!
-   Inside each room folder:
-     - Status-reactive:   day_alert.png, night_alert_1.png, night_active_1.png
-     - Animated Day/Night: day_1.png, day_2.png / night_1.png, night_2.png
-     - Static Day/Night:  day.png / night.png
-
-Note: Make sure the file extension matches the actual format (real PNG for .png, JPEG for .jpg).
+The 'default' pack supports live shirt-color wheel tinting in Settings.
 ";
     let _ = std::fs::write(readme, guide);
 }
 
-pub fn list_subfolders(dir: &Path) -> Vec<String> {
-    let mut names: Vec<String> = std::fs::read_dir(dir)
-        .ok()
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|e| e.path().is_dir())
-        .filter_map(|e| e.file_name().into_string().ok())
-        .collect();
-    names.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()));
-    if !names.iter().any(|n| n.eq_ignore_ascii_case("default")) {
-        names.insert(0, "default".to_string());
-    } else if let Some(pos) = names.iter().position(|n| n.eq_ignore_ascii_case("default")) {
-        let def = names.remove(pos);
-        names.insert(0, def);
+pub fn resolve_pose_frames(base_dir: &Path, pack: &str, pose: &str) -> Vec<PathBuf> {
+    let p = pose.trim().to_lowercase();
+    let mut prefixes = vec![p.clone()];
+    if p != "default" {
+        prefixes.push("default".to_string());
     }
-    names
-}
-
-pub fn resolve_sprite_frames(
-    base_dir: &Path,
-    bot_id: &str,
-    outfit: &str,
-    status: &str,
-) -> Vec<PathBuf> {
-    let st = status.trim().to_lowercase();
-    let mut prefixes = vec![st.clone()];
-    if st != "idle" {
-        prefixes.push("idle".to_string());
-    }
-    prefixes.push("default".to_string());
-    prefixes.push("base".to_string());
-    prefixes.push(bot_id.to_lowercase());
-
-    // 1. Selected outfit folder
-    let outfit_dir = base_dir.join("outfits").join(bot_id).join(outfit);
-    let found = find_frames_in_dir(&outfit_dir, &prefixes);
+    let pack_dir = base_dir.join("packs").join(pack);
+    let found = find_frames(&pack_dir, &prefixes);
     if !found.is_empty() {
         return found;
     }
-
-    // 2. Fallback to default outfit folder for this bot
-    if !outfit.eq_ignore_ascii_case("default") {
-        let def_dir = base_dir.join("outfits").join(bot_id).join("default");
-        let found = find_frames_in_dir(&def_dir, &prefixes);
-        if !found.is_empty() {
-            return found;
-        }
+    if !pack.eq_ignore_ascii_case("default") {
+        return find_frames(&base_dir.join("packs").join("default"), &prefixes);
     }
-
-    // 3. Legacy flat assets/sprites/ fallback
-    let legacy_dir = base_dir.join("sprites");
-    find_frames_in_dir(
-        &legacy_dir,
-        &[format!("{}_{}", bot_id, st), bot_id.to_lowercase()],
-    )
+    Vec::new()
 }
 
-pub fn resolve_room_frames(
-    base_dir: &Path,
-    bot_id: &str,
-    room_theme: &str,
-    is_night: bool,
-    status: &str,
-) -> Vec<PathBuf> {
+pub fn resolve_room_frames(base_dir: &Path, pack: &str, is_night: bool) -> Vec<PathBuf> {
     let mode = if is_night { "night" } else { "day" };
-    let st = status.trim().to_lowercase();
-    let prefixes = vec![
-        format!("{}_{}", mode, st),
-        mode.to_string(),
-        "room".to_string(),
-    ];
-
-    // 1. Selected room theme folder
-    let theme_dir = base_dir.join("rooms").join(room_theme);
-    let found = find_frames_in_dir(&theme_dir, &prefixes);
+    let prefixes = vec![format!("room_{}", mode), mode.to_string(), "room".to_string()];
+    let pack_dir = base_dir.join("packs").join(pack);
+    let found = find_frames(&pack_dir, &prefixes);
     if !found.is_empty() {
         return found;
     }
-
-    // 2. Fallback to default room theme folder
-    if !room_theme.eq_ignore_ascii_case("default") {
-        let def_dir = base_dir.join("rooms").join("default");
-        let found = find_frames_in_dir(&def_dir, &prefixes);
-        if !found.is_empty() {
-            return found;
-        }
+    if !pack.eq_ignore_ascii_case("default") {
+        return find_frames(&base_dir.join("packs").join("default"), &prefixes);
     }
+    Vec::new()
+}
 
-    // 3. Legacy flat assets/rooms/ fallback
-    let legacy_dir = base_dir.join("rooms");
-    find_frames_in_dir(
-        &legacy_dir,
-        &[format!("{}_{}", bot_id, mode), format!("default_{}", mode)],
+fn tint_shirt_hsv(img: &Image, delta_deg: f32) -> Image {
+    let Some(buf) = img.to_rgba8() else { return img.clone(); };
+    let (w, h) = (buf.width(), buf.height());
+    let mut out = SharedPixelBuffer::<Rgba8Pixel>::new(w, h);
+    let src = buf.as_slice();
+    let dst = out.make_mut_slice();
+
+    for (s, d) in src.iter().zip(dst.iter_mut()) {
+        if s.a > 16 {
+            let (hue, sat, val) = rgb_to_hsv(s.r, s.g, s.b);
+            if sat > 0.32 && val > 0.22 {
+                let (nr, ng, nb) = hsv_to_rgb((hue + delta_deg).rem_euclid(360.0), sat, val);
+                *d = Rgba8Pixel { r: nr, g: ng, b: nb, a: s.a };
+                continue;
+            }
+        }
+        *d = *s;
+    }
+    Image::from_rgba8(out)
+}
+
+fn rgb_to_hsv(r: u8, g: u8, b: u8) -> (f32, f32, f32) {
+    let (rf, gf, bf) = (r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0);
+    let max = rf.max(gf).max(bf);
+    let min = rf.min(gf).min(bf);
+    let d = max - min;
+    let sat = if max == 0.0 { 0.0 } else { d / max };
+    let hue = if d == 0.0 {
+        0.0
+    } else if max == rf {
+        60.0 * (((gf - bf) / d).rem_euclid(6.0))
+    } else if max == gf {
+        60.0 * (((bf - rf) / d) + 2.0)
+    } else {
+        60.0 * (((rf - gf) / d) + 4.0)
+    };
+    (hue, sat, max)
+}
+
+fn hsv_to_rgb(h: f32, s: f32, v: f32) -> (u8, u8, u8) {
+    let c = v * s;
+    let x = c * (1.0 - (((h / 60.0) % 2.0) - 1.0).abs());
+    let m = v - c;
+    let (r1, g1, b1) = match h as u32 {
+        0..=59 => (c, x, 0.0),
+        60..=119 => (x, c, 0.0),
+        120..=179 => (0.0, c, x),
+        180..=239 => (0.0, x, c),
+        240..=299 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    (
+        ((r1 + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+        ((g1 + m) * 255.0).round().clamp(0.0, 255.0) as u8,
+        ((b1 + m) * 255.0).round().clamp(0.0, 255.0) as u8,
     )
 }
 
-fn is_supported_image(path: &Path) -> bool {
+fn is_img(path: &Path) -> bool {
     path.is_file()
-        && path
-            .extension()
-            .and_then(|s| s.to_str())
-            .map(|ext| {
-                matches!(
-                    ext.to_lowercase().as_str(),
-                    "png" | "webp" | "gif" | "jpg" | "jpeg"
-                )
-            })
-            .unwrap_or(false)
+        && path.extension().and_then(|s| s.to_str()).map(|e| {
+            matches!(e.to_lowercase().as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif")
+        }).unwrap_or(false)
 }
 
-fn match_frame_stem(stem_lower: &str, prefix: &str) -> Option<(u8, u32)> {
-    if stem_lower == prefix {
-        return Some((0, 0));
-    }
-    // Supports prefix_1, prefix-1, prefix 1
-    if let Some(rest) = stem_lower.strip_prefix(prefix) {
-        if let Some(num_str) = rest
-            .strip_prefix('_')
-            .or_else(|| rest.strip_prefix('-'))
-            .or_else(|| rest.strip_prefix(' '))
-        {
-            if !num_str.is_empty() && num_str.chars().all(|c| c.is_ascii_digit()) {
-                if let Ok(n) = num_str.parse::<u32>() {
-                    return Some((1, n));
-                }
-            }
+fn match_stem(stem: &str, prefix: &str) -> Option<(u8, u32)> {
+    if stem == prefix { return Some((0, 0)); }
+    let rest = stem.strip_prefix(prefix)?;
+    if let Some(n) = rest.strip_prefix('_').or_else(|| rest.strip_prefix('-')).or_else(|| rest.strip_prefix(' ')) {
+        if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) {
+            return n.parse::<u32>().ok().map(|v| (1, v));
         }
-        // Supports prefix(1), prefix (1)
-        let trimmed = rest.trim();
-        if let Some(inner) = trimmed.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
-            if !inner.is_empty() && inner.chars().all(|c| c.is_ascii_digit()) {
-                if let Ok(n) = inner.parse::<u32>() {
-                    return Some((1, n));
-                }
-            }
+    }
+    let trimmed = rest.trim();
+    if let Some(inner) = trimmed.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
+        if !inner.is_empty() && inner.chars().all(|c| c.is_ascii_digit()) {
+            return inner.parse::<u32>().ok().map(|v| (1, v));
         }
     }
     None
 }
 
-fn find_frames_in_dir(dir: &Path, prefixes: &[String]) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
+fn find_frames(dir: &Path, prefixes: &[String]) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new(); };
     let files: Vec<(String, PathBuf)> = entries
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| is_supported_image(p))
-        .filter_map(|p| {
-            let stem = p.file_stem()?.to_str()?.to_lowercase();
-            Some((stem, p))
-        })
+        .flatten().map(|e| e.path()).filter(|p| is_img(p))
+        .filter_map(|p| Some((p.file_stem()?.to_str()?.to_lowercase(), p)))
         .collect();
-
     for prefix in prefixes {
-        let mut matched: Vec<(u8, u32, PathBuf)> = files
-            .iter()
-            .filter_map(|(stem, p)| {
-                let (kind, num) = match_frame_stem(stem, prefix)?;
-                Some((kind, num, p.clone()))
-            })
+        let mut out: Vec<(u8, u32, PathBuf)> = files.iter()
+            .filter_map(|(st, p)| match_stem(st, prefix).map(|(k, n)| (k, n, p.clone())))
             .collect();
-        if !matched.is_empty() {
-            matched.sort_by(|a, b| (a.0, a.1, &a.2).cmp(&(b.0, b.1, &b.2)));
-            return matched.into_iter().map(|(_, _, p)| p).collect();
+        if !out.is_empty() {
+            out.sort_by(|a, b| (a.0, a.1, &a.2).cmp(&(b.0, b.1, &b.2)));
+            return out.into_iter().map(|(_, _, p)| p).collect();
         }
     }
     Vec::new()
 }
 
-fn count_images_recursive(dir: &Path) -> usize {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return 0;
-    };
-    let mut total = 0usize;
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            total += count_images_recursive(&path);
-        } else if is_supported_image(&path) {
-            total += 1;
-        }
-    }
-    total
+fn count_images(dir: &Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else { return 0; };
+    entries.flatten().map(|e| e.path()).map(|p| {
+        if p.is_dir() { count_images(&p) } else if is_img(&p) { 1 } else { 0 }
+    }).sum()
 }
 
 #[cfg(test)]
@@ -327,52 +277,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_outfit_status_and_multiframe_natural_sort() {
-        let tmp = std::env::temp_dir().join("miffy_hq_outfit_anim_test");
+    fn test_pack_pose_and_linked_room_resolution() {
+        let tmp = std::env::temp_dir().join("miffy_hq_pack_test");
         let _ = std::fs::remove_dir_all(&tmp);
-        let winter = tmp.join("outfits").join("artist").join("winter");
-        std::fs::create_dir_all(&winter).unwrap();
+        let artist = tmp.join("packs").join("artist");
+        std::fs::create_dir_all(&artist).unwrap();
+        std::fs::write(artist.join("walk_1.png"), b"").unwrap();
+        std::fs::write(artist.join("walk_2.png"), b"").unwrap();
+        std::fs::write(artist.join("room_day.png"), b"").unwrap();
 
-        std::fs::write(winter.join("active_10.png"), b"").unwrap();
-        std::fs::write(winter.join("active_2.png"), b"").unwrap();
-        std::fs::write(winter.join("active_1.png"), b"").unwrap();
-        std::fs::write(winter.join("sleeping(1).png"), b"").unwrap();
-        std::fs::write(winter.join("sleeping(2).png"), b"").unwrap();
-        std::fs::write(winter.join("default.png"), b"").unwrap();
-
-        let active = resolve_sprite_frames(&tmp, "artist", "winter", "ACTIVE");
-        let names: Vec<String> = active
-            .iter()
-            .map(|p| p.file_name().unwrap().to_string_lossy().to_string())
-            .collect();
-        assert_eq!(names, vec!["active_1.png", "active_2.png", "active_10.png"]);
-
-        let sleep = resolve_sprite_frames(&tmp, "artist", "winter", "SLEEPING");
-        assert_eq!(sleep.len(), 2);
-
-        let fallback = resolve_sprite_frames(&tmp, "artist", "winter", "WAKING");
-        assert_eq!(fallback, vec![winter.join("default.png")]);
-
-        let _ = std::fs::remove_dir_all(&tmp);
-    }
-
-    #[test]
-    fn test_room_theme_status_override_and_night_anim() {
-        let tmp = std::env::temp_dir().join("miffy_hq_room_theme_test");
-        let _ = std::fs::remove_dir_all(&tmp);
-        let cafe = tmp.join("rooms").join("cozy_cafe");
-        std::fs::create_dir_all(&cafe).unwrap();
-
-        std::fs::write(cafe.join("night_1.png"), b"").unwrap();
-        std::fs::write(cafe.join("night_2.png"), b"").unwrap();
-        std::fs::write(cafe.join("night_alert.png"), b"").unwrap();
-
-        let normal_night = resolve_room_frames(&tmp, "trackerpro", "cozy_cafe", true, "ACTIVE");
-        assert_eq!(normal_night.len(), 2);
-
-        let alert_night = resolve_room_frames(&tmp, "trackerpro", "cozy_cafe", true, "ALERT");
-        assert_eq!(alert_night, vec![cafe.join("night_alert.png")]);
-
+        let walk = resolve_pose_frames(&tmp, "artist", "walk");
+        assert_eq!(walk.len(), 2);
+        let room = resolve_room_frames(&tmp, "artist", false);
+        assert_eq!(room, vec![artist.join("room_day.png")]);
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
+

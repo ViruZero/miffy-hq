@@ -1,37 +1,70 @@
 ﻿export struct BotItem {
-    id: string,
-    name: string,
-    room: string,
-    role: string,
-    status: string,
-    last_run: string,
-    next_run: string,
-    accent: color,
-    is_hermes: bool,
-    has_sprite: bool,
-    sprite: image,
-    has_room_bg: bool,
-    room_bg: image,
+    id: string, name: string, room: string, role: string, status: string,
+    last_run: string, next_run: string, accent: color, is_hermes: bool,
+    has_sprite: bool, sprite: image, has_room_bg: bool, room_bg: image,
+    pos_x_frac: float, pos_y_frac: float,
 }
 
-export struct WardrobeRow {
-    bot_id: string,
-    bot_name: string,
-    outfit_name: string,
-    outfit_count: int,
-    room_name: string,
-    room_count: int,
+export struct PackRow {
+    bot_id: string, bot_name: string, pack_name: string, pack_count: int, is_default_pack: bool,
 }
+
+export struct AgentCardItem {
+    idx: int, id: string, name: string, room: string, role: string,
+    model_name: string, schedule: string, status: string,
+    description: string, pipeline_note: string, accent: color,
+    has_sprite: bool, sprite: image,
+}
+
+export struct LogEntry { source: string, level: string, message: string }
 
 export struct ProcessItem {
-    pid: string,
-    name: string,
-    cpu: string,
-    mem: string,
+    pid_num: int, pid: string, name: string, cpu: string, mem: string, is_protected: bool,
 }
 
-export struct ChatMsg {
-    sender: string,
-    text: string,
-    is_user: bool,
+export struct SoundscapeItem {
+    id: string, title: string, subtitle: string, is_custom: bool, is_active: bool,
 }
+
+export struct CalDayCell {
+    date_ymd: string, day_num: string, in_month: bool, is_today: bool, is_selected: bool,
+    has_events: bool,
+    ev1_title: string, ev1_color: color,
+    ev2_title: string, ev2_color: color,
+    ev3_title: string, ev3_color: color,
+    more_text: string,
+}
+
+export struct CalEventItem {
+    id: int, title: string, date_ymd: string, start_time: string,
+    category: string, chip_color: color, is_local: bool,
+}
+
+export struct CalFeedItem {
+    id: int, provider: string, label: string, url: string, last_synced: string,
+}
+
+export struct TaskCardItem {
+    id: int, title: string, list_name: string, due_label: string, is_exam: bool, completed: bool,
+}
+
+export struct ExamCardItem {
+    id: int, title: string, course: string, date_label: string, countdown: string, is_urgent: bool, can_delete: bool,
+}
+
+export struct StickyBoardItem { id: int, name: string, active: bool }
+
+export struct StickyCardItem {
+    id: int, title: string,
+    item1: string, done1: bool,
+    item2: string, done2: bool,
+    item3: string, done3: bool,
+    x: float, y: float, color_idx: int, is_selected: bool,
+}
+
+export struct StickyEdgeItem {
+    id: int, x1: float, y1: float, cx1: float, cy1: float,
+    cx2: float, cy2: float, x2: float, y2: float, mx: float, my: float,
+}
+
+export struct ChatMsg { sender: string, text: string, is_user: bool }

@@ -1,4 +1,4 @@
-﻿import { WardrobeRow } from "types.slint";
+﻿import { PackRow } from "types.slint";
 
 component SettingsBtn inherits Rectangle {
     in property <string> label;
@@ -9,51 +9,30 @@ component SettingsBtn inherits Rectangle {
     in property <color> text_idle;
     callback clicked();
 
-    height: 36px;
-    border-radius: 8px;
+    height: 36px; border-radius: 8px;
     background: root.active ? root.accent : root.bg_idle;
-    border-width: 1px;
-    border-color: root.border_col;
-
+    border-width: 1px; border-color: root.border_col;
     TouchArea { clicked => { root.clicked(); } }
     HorizontalLayout {
         padding-left: 14px; padding-right: 14px;
         Text {
-            text: root.label;
-            font-size: 12px; font-weight: 700; vertical-alignment: center;
+            text: root.label; font-size: 12px; font-weight: 700; vertical-alignment: center;
             color: root.active ? #FFFFFF : root.text_idle;
         }
     }
 }
 
-component CycleControl inherits HorizontalLayout {
-    in property <string> label;
-    in property <color> bg_btn;
-    in property <color> border_col;
-    in property <color> text_primary;
-    in property <color> accent;
-    callback prev();
-    callback next();
+component HueSwatch inherits Rectangle {
+    in property <float> hue;
+    in property <color> swatch_color;
+    in property <bool> selected;
+    callback picked(float);
 
-    spacing: 6px;
-    alignment: start;
-
-    Rectangle {
-        width: 26px; height: 26px; border-radius: 6px;
-        background: root.bg_btn; border-width: 1px; border-color: root.border_col;
-        TouchArea { clicked => { root.prev(); } }
-        Text { text: "<"; font-size: 12px; font-weight: 700; color: root.text_primary; horizontal-alignment: center; vertical-alignment: center; }
-    }
-    Text {
-        width: 160px; text: root.label; font-size: 12px; font-weight: 600;
-        color: root.accent; horizontal-alignment: center; vertical-alignment: center; overflow: elide;
-    }
-    Rectangle {
-        width: 26px; height: 26px; border-radius: 6px;
-        background: root.bg_btn; border-width: 1px; border-color: root.border_col;
-        TouchArea { clicked => { root.next(); } }
-        Text { text: ">"; font-size: 12px; font-weight: 700; color: root.text_primary; horizontal-alignment: center; vertical-alignment: center; }
-    }
+    width: 24px; height: 24px; border-radius: 12px;
+    background: root.swatch_color;
+    border-width: root.selected ? 2.5px : 1.5px;
+    border-color: root.selected ? #FFFFFF : #2B2B2B;
+    TouchArea { clicked => { root.picked(root.hue); } }
 }
 
 export component SettingsView inherits Rectangle {
@@ -61,10 +40,11 @@ export component SettingsView inherits Rectangle {
     in property <bool> auto_theme: true;
     in property <bool> start_at_login: false;
     in property <bool> pin_awake: false;
+    in property <float> shirt_hue: 22.0;
     in property <string> monitor_info: "";
     in property <string> vps_status: "";
     in property <string> assets_status: "";
-    in property <[WardrobeRow]> wardrobe_rows: [];
+    in property <[PackRow]> pack_rows: [];
 
     callback toggle_auto_theme();
     callback toggle_startup();
@@ -72,8 +52,8 @@ export component SettingsView inherits Rectangle {
     callback snap_top_monitor();
     callback poll_vps_now();
     callback reload_assets();
-    callback cycle_outfit(string, int);
-    callback cycle_room(string, int);
+    callback cycle_pack(string, int);
+    callback set_shirt_hue(float);
 
     property <color> bg_primary: root.is_night ? #141A29 : #FAF5EB;
     property <color> bg_panel: root.is_night ? #1D2538 : #EEDCC6;
@@ -83,20 +63,12 @@ export component SettingsView inherits Rectangle {
     property <color> text_muted: root.is_night ? #94A3B8 : #6E5D4F;
     property <color> accent_col: root.is_night ? #E89B4C : #7FA384;
 
-    border-radius: 12px;
-    background: root.bg_panel;
-    border-width: 1.5px;
-    border-color: root.border_col;
-    clip: true;
+    border-radius: 12px; background: root.bg_panel; border-width: 1.5px; border-color: root.border_col; clip: true;
 
     Flickable {
         content-height: settings_col.preferred-height + 24px;
         settings_col := VerticalLayout {
-            width: parent.width;
-            padding: 20px;
-            spacing: 14px;
-            alignment: start;
-
+            width: parent.width; padding: 20px; spacing: 14px; alignment: start;
             Text { text: "Miffy HQ Settings"; font-size: 18px; font-weight: 700; color: root.text_primary; }
 
             HorizontalLayout {
@@ -104,96 +76,95 @@ export component SettingsView inherits Rectangle {
                 SettingsBtn {
                     label: root.auto_theme ? "Auto Day/Night (07:00-19:00): ON" : "Auto Day/Night: OFF";
                     active: root.auto_theme; bg_idle: root.bg_primary; accent: root.accent_col;
-                    border_col: root.border_col; text_idle: root.text_primary;
-                    clicked => { root.toggle_auto_theme(); }
+                    border_col: root.border_col; text_idle: root.text_primary; clicked => { root.toggle_auto_theme(); }
                 }
                 SettingsBtn {
                     label: root.start_at_login ? "Launch with Windows: ON" : "Launch with Windows: OFF";
                     active: root.start_at_login; bg_idle: root.bg_primary; accent: root.accent_col;
-                    border_col: root.border_col; text_idle: root.text_primary;
-                    clicked => { root.toggle_startup(); }
+                    border_col: root.border_col; text_idle: root.text_primary; clicked => { root.toggle_startup(); }
                 }
                 SettingsBtn {
                     label: root.pin_awake ? "Pin Hermes Awake: ON" : "Pin Hermes Awake: OFF (5m sleep)";
                     active: root.pin_awake; bg_idle: root.bg_primary; accent: root.accent_col;
-                    border_col: root.border_col; text_idle: root.text_primary;
-                    clicked => { root.toggle_pin_awake(); }
+                    border_col: root.border_col; text_idle: root.text_primary; clicked => { root.toggle_pin_awake(); }
                 }
                 SettingsBtn {
                     label: "Snap to Top Monitor Now";
                     bg_idle: root.bg_primary; accent: root.accent_col;
-                    border_col: root.border_col; text_idle: root.text_primary;
-                    clicked => { root.snap_top_monitor(); }
+                    border_col: root.border_col; text_idle: root.text_primary; clicked => { root.snap_top_monitor(); }
                 }
             }
 
             HorizontalLayout {
                 spacing: 12px;
-                SettingsBtn {
-                    label: "Poll Oracle VPS Now";
-                    bg_idle: root.bg_primary; accent: root.accent_col;
-                    border_col: root.border_col; text_idle: root.text_primary;
-                    clicked => { root.poll_vps_now(); }
-                }
+                SettingsBtn { label: "Poll Oracle VPS Now"; bg_idle: root.bg_primary; accent: root.accent_col; border_col: root.border_col; text_idle: root.text_primary; clicked => { root.poll_vps_now(); } }
                 Text { text: root.vps_status; font-size: 12px; vertical-alignment: center; color: root.accent_col; }
             }
 
             HorizontalLayout {
                 spacing: 12px;
-                SettingsBtn {
-                    label: "Reload Art Assets";
-                    bg_idle: root.bg_primary; accent: root.accent_col;
-                    border_col: root.border_col; text_idle: root.text_primary;
-                    clicked => { root.reload_assets(); }
-                }
+                SettingsBtn { label: "Reload Art Assets"; bg_idle: root.bg_primary; accent: root.accent_col; border_col: root.border_col; text_idle: root.text_primary; clicked => { root.reload_assets(); } }
                 Text { text: root.assets_status; font-size: 12px; vertical-alignment: center; color: root.text_muted; }
             }
 
+            // Collective Character + Linked Room Packs
             Rectangle {
-                border-radius: 10px;
-                background: root.bg_primary;
-                border-width: 1px;
-                border-color: root.border_col;
-
+                border-radius: 10px; background: root.bg_primary; border-width: 1px; border-color: root.border_col;
                 VerticalLayout {
-                    padding: 14px;
-                    spacing: 8px;
-
+                    padding: 14px; spacing: 8px;
                     Text {
-                        text: "Outfits & Room Themes (each folder supports status poses + multi-frame animations)";
+                        text: "Character & Linked Room Packs (each pack couples poses + walk cycle + Day/Night room)";
                         font-size: 13px; font-weight: 700; color: root.text_primary;
                     }
-                    HorizontalLayout {
-                        padding-left: 8px; padding-right: 8px;
-                        Text { width: 150px; text: "Agent / Bot"; font-size: 11px; font-weight: 700; color: root.text_muted; }
-                        Text { horizontal-stretch: 1; text: "Active Outfit (assets/outfits/<bot>/)"; font-size: 11px; font-weight: 700; color: root.text_muted; }
-                        Text { horizontal-stretch: 1; text: "Active Room Theme (assets/rooms/)"; font-size: 11px; font-weight: 700; color: root.text_muted; }
-                    }
 
-                    for row in root.wardrobe_rows : Rectangle {
+                    for row in root.pack_rows : Rectangle {
                         height: 38px; border-radius: 8px; background: root.bg_card;
                         HorizontalLayout {
                             padding-left: 10px; padding-right: 10px; spacing: 10px;
+                            Text { width: 150px; text: row.bot_name; font-size: 12px; font-weight: 700; color: root.text_primary; vertical-alignment: center; }
+                            HorizontalLayout {
+                                spacing: 6px; alignment: start;
+                                Rectangle {
+                                    width: 26px; height: 26px; border-radius: 6px; background: root.bg_primary; border-width: 1px; border-color: root.border_col;
+                                    TouchArea { clicked => { root.cycle_pack(row.bot_id, -1); } }
+                                    Text { text: "<"; font-size: 12px; font-weight: 700; color: root.text_primary; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+                                Text {
+                                    width: 170px; text: row.pack_name + " (" + row.pack_count + ")";
+                                    font-size: 12px; font-weight: 600; color: root.accent_col;
+                                    horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+                                }
+                                Rectangle {
+                                    width: 26px; height: 26px; border-radius: 6px; background: root.bg_primary; border-width: 1px; border-color: root.border_col;
+                                    TouchArea { clicked => { root.cycle_pack(row.bot_id, 1); } }
+                                    Text { text: ">"; font-size: 12px; font-weight: 700; color: root.text_primary; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+                            }
                             Text {
-                                width: 140px; text: row.bot_name; font-size: 12px; font-weight: 700;
-                                color: root.text_primary; vertical-alignment: center;
-                            }
-                            CycleControl {
                                 horizontal-stretch: 1;
-                                label: row.outfit_name + " (" + row.outfit_count + ")";
-                                bg_btn: root.bg_primary; border_col: root.border_col;
-                                text_primary: root.text_primary; accent: root.accent_col;
-                                prev => { root.cycle_outfit(row.bot_id, -1); }
-                                next => { root.cycle_outfit(row.bot_id, 1); }
+                                text: row.is_default_pack ? "Default Miffy • Shirt color wheel active below" : "Linked outfit + room";
+                                font-size: 11px; color: root.text_muted; vertical-alignment: center; overflow: elide;
                             }
-                            CycleControl {
-                                horizontal-stretch: 1;
-                                label: row.room_name + " (" + row.room_count + ")";
-                                bg_btn: root.bg_primary; border_col: root.border_col;
-                                text_primary: root.text_primary; accent: root.accent_col;
-                                prev => { root.cycle_room(row.bot_id, -1); }
-                                next => { root.cycle_room(row.bot_id, 1); }
-                            }
+                        }
+                    }
+
+                    // Shirt Color Wheel Swatches for 'default' Miffy pack
+                    HorizontalLayout {
+                        padding-top: 6px; spacing: 10px; alignment: start;
+                        Text { text: "Default Shirt Color:"; font-size: 12px; font-weight: 700; color: root.text_primary; vertical-alignment: center; }
+                        for sw in [
+                            { h: 22.0,  c: #E85D1A },
+                            { h: 350.0, c: #E56B9A },
+                            { h: 280.0, c: #9B72CF },
+                            { h: 210.0, c: #4A89DC },
+                            { h: 175.0, c: #37BC9B },
+                            { h: 135.0, c: #7FA384 },
+                            { h: 46.0,  c: #F6BB42 },
+                            { h: 8.0,   c: #DA4453 },
+                        ] : HueSwatch {
+                            hue: sw.h; swatch_color: sw.c;
+                            selected: (root.shirt_hue - sw.h) < 12.0 && (sw.h - root.shirt_hue) < 12.0;
+                            picked(val) => { root.set_shirt_hue(val); }
                         }
                     }
                 }
@@ -201,7 +172,7 @@ export component SettingsView inherits Rectangle {
 
             Text { text: "Monitor: " + root.monitor_info; font-size: 12px; color: root.text_muted; }
             Text { text: "Renderer: Slint CPU Software Renderer (0% GPU rendering load)."; font-size: 12px; color: root.text_muted; }
-            Text { text: "Hermes Auto-Wake + Live Telemetry Context Active."; font-size: 12px; color: root.accent_col; }
         }
     }
 }
+

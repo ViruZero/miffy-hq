@@ -1,0 +1,97 @@
+﻿import { LogEntry } from "types.slint";
+
+export component LogsView inherits Rectangle {
+    in property <bool> is_night: false;
+    in property <string> log_filter: "All";
+    in property <string> vps_status: "";
+    in property <[LogEntry]> log_entries: [];
+
+    callback set_log_filter(string);
+    callback poll_vps_now();
+
+    property <color> bg_panel: root.is_night ? #1A2234 : #F4ECDF;
+    property <color> bg_card: root.is_night ? #121826 : #FBF7F0;
+    property <color> bg_pill: root.is_night ? #24304B : #E9DEC9;
+    property <color> border_tint: root.is_night ? #2C3852 : #D8C9B4;
+    property <color> text_main: root.is_night ? #F1F5F9 : #2F261F;
+    property <color> text_sub: root.is_night ? #94A3B8 : #6E6053;
+    property <color> accent: root.is_night ? #E89B4C : #7FA384;
+
+    border-radius: 12px;
+    background: root.bg_panel;
+    border-width: 1px;
+    border-color: root.border_tint;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            alignment: space-between;
+            HorizontalLayout {
+                spacing: 6px;
+                Text { text: "Bot & System Logs"; font-size: 15px; font-weight: 700; color: root.text_main; vertical-alignment: center; }
+                Rectangle { width: 8px; background: transparent; }
+                for src in ["All", "TrackerPro", "Kalshi v2", "Hermes", "System"] : Rectangle {
+                    height: 28px; border-radius: 14px;
+                    background: root.log_filter == src ? root.accent : root.bg_card;
+                    border-width: 1px; border-color: root.log_filter == src ? root.accent : root.border_tint;
+                    TouchArea { clicked => { root.set_log_filter(src); } }
+                    HorizontalLayout {
+                        padding-left: 12px; padding-right: 12px;
+                        Text {
+                            text: src; font-size: 11px; font-weight: 700; vertical-alignment: center;
+                            color: root.log_filter == src ? #FFFFFF : root.text_main;
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                Text { text: root.vps_status; font-size: 11px; color: root.text_sub; vertical-alignment: center; }
+                Rectangle {
+                    height: 30px; border-radius: 7px;
+                    background: root.bg_card; border-width: 1px; border-color: root.border_tint;
+                    TouchArea { clicked => { root.poll_vps_now(); } }
+                    HorizontalLayout {
+                        padding-left: 12px; padding-right: 12px;
+                        Text { text: "Refresh VPS Logs"; font-size: 11px; font-weight: 700; color: root.text_main; vertical-alignment: center; }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1; border-radius: 10px;
+            background: root.bg_card; border-width: 1px; border-color: root.border_tint; clip: true;
+
+            Flickable {
+                content-height: log_col.preferred-height + 16px;
+                log_col := VerticalLayout {
+                    width: parent.width; padding: 10px; spacing: 6px;
+                    for entry in root.log_entries : Rectangle {
+                        border-radius: 7px;
+                        background: root.is_night ? #192236 : #F3ECE0;
+                        HorizontalLayout {
+                            padding: 8px; spacing: 10px;
+                            Rectangle {
+                                width: 88px; height: 22px; border-radius: 6px;
+                                background: entry.level == "ERROR" ? #D95B5B : entry.level == "OK" ? #5E9B6E : root.bg_pill;
+                                Text {
+                                    text: entry.source; font-size: 10px; font-weight: 700;
+                                    color: (entry.level == "ERROR" || entry.level == "OK") ? #FFFFFF : root.text_main;
+                                    horizontal-alignment: center; vertical-alignment: center;
+                                }
+                            }
+                            Text {
+                                horizontal-stretch: 1; text: entry.message; font-size: 12px;
+                                color: entry.level == "ERROR" ? #D95B5B : root.text_main;
+                                wrap: word-wrap; vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

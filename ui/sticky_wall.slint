@@ -1,0 +1,333 @@
+﻿import { StickyBoardItem, StickyCardItem, StickyEdgeItem } from "types.slint";
+import { EditStickyModal, NewBoardModal } from "sticky_modals.slint";
+
+component CheckLine inherits HorizontalLayout {
+    in property <string> label;
+    in property <bool> done;
+    callback toggled();
+
+    spacing: 7px;
+    height: 20px;
+
+    Rectangle {
+        width: 13px; height: 13px; y: 3px; border-radius: 3px;
+        background: root.done ? #FFFFFFCC : #FFFFFF33;
+        border-width: 1px; border-color: #FFFFFF88;
+        TouchArea { clicked => { root.toggled(); } }
+        if root.done : Text { text: "v"; font-size: 8px; font-weight: 700; color: #111827; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    Text {
+        horizontal-stretch: 1;
+        text: root.label;
+        font-size: 11px;
+        color: root.done ? #FFFFFF88 : #F8FAFC;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+export component StickyWallView inherits Rectangle {
+    in property <bool> is_night: false;
+    in property <int> active_board_id: 1;
+    in property <string> board_name: "Miffy HQ Roadmap";
+    in property <int> new_color_idx: 1;
+    in property <bool> connect_mode: false;
+    in property <string> status_text: "";
+    in property <[StickyBoardItem]> boards: [];
+    in property <[StickyCardItem]> cards: [];
+    in property <[StickyEdgeItem]> edges: [];
+
+    callback select_board(int);
+    callback create_board(string);
+    callback set_new_color(int);
+    callback toggle_connect();
+    callback add_card();
+    callback move_card(int, float, float);
+    callback commit_pos(int);
+    callback update_card(int, string, string, string, string, int);
+    callback toggle_check(int, int);
+    callback delete_card(int);
+    callback connect_click(int);
+    callback delete_edge(int);
+    callback clear_board();
+
+    private property <bool> show_new_board: false;
+    private property <bool> armed_clear: false;
+    private property <int> edit_id: -1;
+    private property <string> edit_title: "";
+    private property <string> edit_i1: "";
+    private property <string> edit_i2: "";
+    private property <string> edit_i3: "";
+    private property <int> edit_color: 0;
+
+    property <color> bg_canvas: root.is_night ? #121826 : #FAF8F3;
+    property <color> grid_line: root.is_night ? #1F2B42 : #EAE3D7;
+    property <color> border_col: root.is_night ? #2C3852 : #D8CBB8;
+    property <color> text_main: root.is_night ? #F1F5F9 : #26211D;
+    property <color> text_sub: root.is_night ? #94A3B8 : #6B6258;
+
+    border-radius: 14px;
+    background: root.bg_canvas;
+    border-width: 1px;
+    border-color: root.border_col;
+    clip: true;
+
+    // Subtle Graph-Paper Grid
+    for gx in 32 : Rectangle {
+        x: gx * 48px; y: 0px; width: 1px; height: parent.height;
+        background: root.grid_line;
+    }
+    for gy in 20 : Rectangle {
+        x: 0px; y: gy * 48px; width: parent.width; height: 1px;
+        background: root.grid_line;
+    }
+
+    VerticalLayout {
+        padding: 0px;
+        spacing: 0px;
+
+        // TOP BOARD HEADER STRIP
+        Rectangle {
+            height: 44px;
+            background: root.is_night ? #172033E6 : #F4EFE6E6;
+            border-width: 1px;
+            border-color: root.border_col;
+
+            HorizontalLayout {
+                padding-left: 14px; padding-right: 14px; alignment: space-between;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Sticky Wall"; font-size: 13px; font-weight: 700; color: root.text_main; vertical-alignment: center; }
+                    Text { text: "/"; font-size: 13px; color: root.text_sub; vertical-alignment: center; }
+                    for b in root.boards : Rectangle {
+                        height: 26px; y: 9px; border-radius: 7px;
+                        background: b.active ? #3B82F6 : transparent;
+                        border-width: 1px; border-color: b.active ? #3B82F6 : root.border_col;
+                        TouchArea { clicked => { root.armed_clear = false; root.select_board(b.id); } }
+                        HorizontalLayout {
+                            padding-left: 10px; padding-right: 10px;
+                            Text { text: b.name; font-size: 11px; font-weight: 700; color: b.active ? #FFFFFF : root.text_main; vertical-alignment: center; }
+                        }
+                    }
+                    Rectangle {
+                        height: 26px; y: 9px; border-radius: 7px; background: transparent; border-width: 1px; border-color: root.border_col;
+                        TouchArea { clicked => { root.show_new_board = true; } }
+                        HorizontalLayout {
+                            padding-left: 9px; padding-right: 9px;
+                            Text { text: "+ Board"; font-size: 11px; font-weight: 700; color: root.text_sub; vertical-alignment: center; }
+                        }
+                    }
+                }
+                Text { text: root.status_text; font-size: 11px; color: root.connect_mode ? #38BDF8 : root.text_sub; vertical-alignment: center; }
+            }
+        }
+
+        // INTERACTIVE ROADMAP CANVAS
+        Rectangle {
+            vertical-stretch: 1;
+            background: transparent;
+            clip: true;
+
+            // Curved Bezier Connector Lines
+            for edge in root.edges : Path {
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                viewbox-x: 0; viewbox-y: 0;
+                viewbox-width: max(1, parent.width / 1px);
+                viewbox-height: max(1, parent.height / 1px);
+                stroke: root.is_night ? #94A3B8 : #2B2B2B;
+                stroke-width: 2.3px;
+                MoveTo { x: edge.x1; y: edge.y1; }
+                CubicTo {
+                    control-1-x: edge.cx1; control-1-y: edge.cy1;
+                    control-2-x: edge.cx2; control-2-y: edge.cy2;
+                    x: edge.x2; y: edge.y2;
+                }
+            }
+
+            // Endpoint Dots & Midpoint Delete Handle (shown in Connect mode)
+            for edge in root.edges : Rectangle {
+                x: edge.x2 * 1px - 4px; y: edge.y2 * 1px - 4px;
+                width: 8px; height: 8px; border-radius: 4px;
+                background: root.is_night ? #CBD5E1 : #2B2B2B;
+            }
+            for edge in root.edges : Rectangle {
+                visible: root.connect_mode;
+                x: edge.mx * 1px - 10px; y: edge.my * 1px - 10px;
+                width: 20px; height: 20px; border-radius: 10px;
+                background: #DC2626;
+                border-width: 1.5px; border-color: #FFFFFF;
+                TouchArea { clicked => { root.delete_edge(edge.id); } }
+                Text { text: "x"; font-size: 10px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+            }
+
+            // Draggable Color Sticky Cards
+            for card in root.cards : Rectangle {
+                x: card.x * 1px;
+                y: card.y * 1px;
+                width: 216px;
+                height: 132px;
+                border-radius: 12px;
+                background: card.color_idx == 1 ? @linear-gradient(180deg, #25332B 0%, #3F7A5B 100%)
+                          : card.color_idx == 2 ? @linear-gradient(180deg, #2E253D 0%, #7453A8 100%)
+                          : card.color_idx == 3 ? @linear-gradient(180deg, #3B2224 0%, #A94442 100%)
+                          : card.color_idx == 4 ? @linear-gradient(180deg, #1E2D3D 0%, #3B73A8 100%)
+                          : card.color_idx == 5 ? @linear-gradient(180deg, #3B321F 0%, #9E7B34 100%)
+                          : @linear-gradient(180deg, #23272F 0%, #424854 100%);
+                border-width: card.is_selected ? 2.5px : 1.5px;
+                border-color: card.is_selected ? #38BDF8 : #FFFFFF2A;
+
+                // Full-Card Drag / Connect TouchArea
+                TouchArea {
+                    moved => {
+                        if !root.connect_mode {
+                            root.move_card(
+                                card.id,
+                                card.x + (self.mouse-x - self.pressed-x) / 1px,
+                                card.y + (self.mouse-y - self.pressed-y) / 1px,
+                            );
+                        }
+                    }
+                    clicked => {
+                        if root.connect_mode {
+                            root.connect_click(card.id);
+                        }
+                    }
+                    pointer-event(ev) => {
+                        if !root.connect_mode && ev.kind == PointerEventKind.up {
+                            root.commit_pos(card.id);
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 6px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        Text {
+                            horizontal-stretch: 1;
+                            text: card.title;
+                            font-size: 13px; font-weight: 700; color: #FFFFFF;
+                            overflow: elide; vertical-alignment: center;
+                        }
+                        Rectangle {
+                            height: 20px; border-radius: 5px; background: #00000044;
+                            TouchArea {
+                                clicked => {
+                                    root.edit_id = card.id;
+                                    root.edit_title = card.title;
+                                    root.edit_i1 = card.item1;
+                                    root.edit_i2 = card.item2;
+                                    root.edit_i3 = card.item3;
+                                    root.edit_color = card.color_idx;
+                                }
+                            }
+                            HorizontalLayout {
+                                padding-left: 7px; padding-right: 7px;
+                                Text { text: "Edit"; font-size: 9px; font-weight: 700; color: #E2E8F0; vertical-alignment: center; }
+                            }
+                        }
+                    }
+
+                    Rectangle { height: 1px; background: #FFFFFF22; }
+
+                    VerticalLayout {
+                        spacing: 3px;
+                        if card.item1 != "" : CheckLine { label: card.item1; done: card.done1; toggled => { root.toggle_check(card.id, 1); } }
+                        if card.item2 != "" : CheckLine { label: card.item2; done: card.done2; toggled => { root.toggle_check(card.id, 2); } }
+                        if card.item3 != "" : CheckLine { label: card.item3; done: card.done3; toggled => { root.toggle_check(card.id, 3); } }
+                    }
+                }
+            }
+        }
+
+        // BOTTOM FLOATING TOOL DOCK (matching forma reference)
+        Rectangle {
+            height: 46px;
+            background: #1C1F26;
+            border-width: 1px;
+            border-color: #2E3440;
+
+            HorizontalLayout {
+                padding-left: 14px; padding-right: 14px; alignment: space-between;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        height: 30px; y: 8px; border-radius: 7px; background: #F5C542;
+                        TouchArea { clicked => { root.armed_clear = false; root.add_card(); } }
+                        HorizontalLayout {
+                            padding-left: 12px; padding-right: 12px;
+                            Text { text: "+ Card"; font-size: 12px; font-weight: 700; color: #111827; vertical-alignment: center; }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 30px; y: 8px; border-radius: 7px;
+                        background: root.connect_mode ? #38BDF8 : #2B313E;
+                        TouchArea { clicked => { root.armed_clear = false; root.toggle_connect(); } }
+                        HorizontalLayout {
+                            padding-left: 12px; padding-right: 12px;
+                            Text {
+                                text: root.connect_mode ? "Connecting: ON" : "Connect Lines";
+                                font-size: 11px; font-weight: 700; vertical-alignment: center;
+                                color: root.connect_mode ? #0F172A : #E2E8F0;
+                            }
+                        }
+                    }
+
+                    Rectangle { width: 1px; height: 22px; y: 12px; background: #374151; }
+
+                    // Default New Card Color Picker
+                    HorizontalLayout {
+                        spacing: 6px;
+                        for sw in [
+                            { i: 0, bg: #374151 }, { i: 1, bg: #2E6F4E }, { i: 2, bg: #6D4C9B },
+                            { i: 3, bg: #9E3A3E }, { i: 4, bg: #2D5F8B }, { i: 5, bg: #9A742B },
+                        ] : Rectangle {
+                            width: 20px; height: 20px; y: 13px; border-radius: 10px; background: sw.bg;
+                            border-width: root.new_color_idx == sw.i ? 2px : 1px;
+                            border-color: root.new_color_idx == sw.i ? #FFFFFF : #475569;
+                            TouchArea { clicked => { root.set_new_color(sw.i); } }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 30px; y: 8px; border-radius: 7px;
+                    background: root.armed_clear ? #DC2626 : #2B313E;
+                    TouchArea {
+                        clicked => {
+                            if root.armed_clear { root.armed_clear = false; root.clear_board(); }
+                            else { root.armed_clear = true; }
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-left: 12px; padding-right: 12px;
+                        Text {
+                            text: root.armed_clear ? "Confirm Clear?" : "Clear Canvas";
+                            font-size: 11px; font-weight: 700; vertical-alignment: center;
+                            color: root.armed_clear ? #FFFFFF : #CBD5E1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if root.edit_id >= 0 : EditStickyModal {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        card_id: root.edit_id; init_title: root.edit_title;
+        init_i1: root.edit_i1; init_i2: root.edit_i2; init_i3: root.edit_i3; init_color: root.edit_color;
+        save_card(id, t, i1, i2, i3, c) => { root.update_card(id, t, i1, i2, i3, c); }
+        delete_card(id) => { root.delete_card(id); }
+        close_modal => { root.edit_id = -1; }
+    }
+
+    if root.show_new_board : NewBoardModal {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        create_board(n) => { root.create_board(n); }
+        close_modal => { root.show_new_board = false; }
+    }
+}

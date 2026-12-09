@@ -1,0 +1,209 @@
+﻿import { ProcessItem } from "types.slint";
+
+export component TaskManagerView inherits VerticalLayout {
+    in property <bool> is_night: false;
+    in property <string> cpu_detail: "0.0%";
+    in property <string> ram_detail: "0.0 / 0.0 GB";
+    in property <string> gpu_name: "Detecting AMD GPU...";
+    in property <string> gpu_vram_text: "0 / 0 MB";
+    in property <string> net_detail: "RX 0 KB/s  •  TX 0 KB/s";
+    in property <string> sort_mode: "cpu";
+    in property <string> action_status: "";
+    in property <[ProcessItem]> processes: [];
+
+    callback set_sort_mode(string);
+    callback set_proc_filter(string);
+    callback end_process(int, string, bool);
+
+    private property <string> filter_draft: "";
+    private property <int> armed_pid: -1;
+
+    property <color> bg_primary: root.is_night ? #121826 : #FBF7F0;
+    property <color> bg_panel: root.is_night ? #1A2234 : #F4ECDF;
+    property <color> bg_card: root.is_night ? #222C44 : #EFE5D6;
+    property <color> border_col: root.is_night ? #2C3852 : #D8C9B4;
+    property <color> text_primary: root.is_night ? #F1F5F9 : #2F261F;
+    property <color> text_muted: root.is_night ? #94A3B8 : #6E6053;
+    property <color> accent_col: root.is_night ? #E89B4C : #7FA384;
+
+    spacing: 10px;
+
+    // Hardware Telemetry Summary Strip
+    HorizontalLayout {
+        height: 98px;
+        spacing: 10px;
+        for card in [
+            { title: "CPU Usage", val: root.cpu_detail, sub: "Polling every 1.5s" },
+            { title: "Memory (RAM)", val: root.ram_detail, sub: "System RAM" },
+            { title: root.gpu_name, val: root.gpu_vram_text, sub: "AMD GPU & VRAM" },
+            { title: "Network I/O", val: root.net_detail, sub: "Active adapters" },
+        ] : Rectangle {
+            horizontal-stretch: 1; border-radius: 12px;
+            background: root.bg_panel; border-width: 1px; border-color: root.border_col;
+            VerticalLayout {
+                padding: 13px; spacing: 5px;
+                Text { text: card.title; font-size: 11px; font-weight: 700; color: root.text_muted; overflow: elide; }
+                Text { text: card.val; font-size: 17px; font-weight: 700; color: root.text_primary; overflow: elide; }
+                Text { text: card.sub; font-size: 10px; color: root.accent_col; }
+            }
+        }
+    }
+
+    // Functional Process Manager
+    Rectangle {
+        vertical-stretch: 1;
+        border-radius: 12px;
+        background: root.bg_panel;
+        border-width: 1px;
+        border-color: root.border_col;
+
+        VerticalLayout {
+            padding: 14px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                spacing: 10px;
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text { text: "Task Manager"; font-size: 15px; font-weight: 700; color: root.text_primary; vertical-alignment: center; }
+                    Rectangle {
+                        width: 240px; height: 30px; border-radius: 7px;
+                        background: root.bg_primary; border-width: 1px; border-color: root.border_col;
+                        if root.filter_draft == "" : Text {
+                            x: 10px; height: parent.height; vertical-alignment: center;
+                            text: "Filter apps by name or PID..."; font-size: 11px; color: root.text_muted;
+                        }
+                        TextInput {
+                            x: 10px; width: parent.width - 20px; height: parent.height;
+                            vertical-alignment: center; font-size: 12px; color: root.text_primary;
+                            text <=> root.filter_draft;
+                            edited => { root.set_proc_filter(root.filter_draft); }
+                            accepted => { root.set_proc_filter(root.filter_draft); }
+                        }
+                    }
+                    if root.filter_draft != "" : Rectangle {
+                        width: 52px; height: 30px; border-radius: 7px;
+                        background: root.bg_primary; border-width: 1px; border-color: root.border_col;
+                        TouchArea { clicked => { root.filter_draft = ""; root.set_proc_filter(""); } }
+                        Text { text: "Clear"; font-size: 11px; font-weight: 700; color: root.text_primary; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 6px;
+                    for btn in [
+                        { mode: "cpu",  label: "CPU" },
+                        { mode: "mem",  label: "RAM" },
+                        { mode: "name", label: "Name" },
+                    ] : Rectangle {
+                        height: 28px; border-radius: 6px;
+                        background: root.sort_mode == btn.mode ? root.accent_col : root.bg_primary;
+                        border-width: 1px; border-color: root.border_col;
+                        TouchArea { clicked => { root.set_sort_mode(btn.mode); } }
+                        HorizontalLayout {
+                            padding-left: 11px; padding-right: 11px;
+                            Text {
+                                text: "Sort: " + btn.label; font-size: 11px; font-weight: 700; vertical-alignment: center;
+                                color: root.sort_mode == btn.mode ? #FFFFFF : root.text_primary;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.action_status != "" : Rectangle {
+                height: 28px; border-radius: 7px;
+                background: root.bg_primary; border-width: 1px; border-color: root.accent_col;
+                HorizontalLayout {
+                    padding-left: 10px; padding-right: 10px;
+                    Text { text: root.action_status; font-size: 11px; font-weight: 600; color: root.accent_col; vertical-alignment: center; }
+                }
+            }
+
+            // Column Header
+            HorizontalLayout {
+                padding-left: 10px; padding-right: 10px;
+                Text { width: 72px; text: "PID"; font-size: 11px; font-weight: 700; color: root.text_muted; }
+                Text { horizontal-stretch: 1; text: "Application / Process"; font-size: 11px; font-weight: 700; color: root.text_muted; }
+                Text { width: 84px; text: "CPU %"; font-size: 11px; font-weight: 700; color: root.text_muted; horizontal-alignment: right; }
+                Text { width: 100px; text: "RAM"; font-size: 11px; font-weight: 700; color: root.text_muted; horizontal-alignment: right; }
+                Text { width: 168px; text: "Actions"; font-size: 11px; font-weight: 700; color: root.text_muted; horizontal-alignment: right; }
+            }
+
+            Rectangle {
+                vertical-stretch: 1; border-radius: 8px; background: root.bg_primary; clip: true;
+
+                Flickable {
+                    content-height: proc_col.preferred-height + 12px;
+                    proc_col := VerticalLayout {
+                        width: parent.width; padding: 6px; spacing: 4px;
+
+                        for p in root.processes : Rectangle {
+                            height: 34px; border-radius: 6px; background: root.bg_card;
+                            HorizontalLayout {
+                                padding-left: 10px; padding-right: 8px; spacing: 6px;
+                                Text { width: 72px; text: p.pid; font-size: 12px; color: root.text_muted; vertical-alignment: center; }
+                                Text { horizontal-stretch: 1; text: p.name; font-size: 12px; font-weight: 600; color: root.text_primary; vertical-alignment: center; overflow: elide; }
+                                Text { width: 84px; text: p.cpu; font-size: 12px; color: root.accent_col; vertical-alignment: center; horizontal-alignment: right; }
+                                Text { width: 100px; text: p.mem; font-size: 12px; color: root.text_primary; vertical-alignment: center; horizontal-alignment: right; }
+
+                                HorizontalLayout {
+                                    width: 162px; spacing: 6px; alignment: end;
+
+                                    if p.is_protected : Rectangle {
+                                        height: 22px; y: 6px; border-radius: 6px; background: root.bg_primary;
+                                        HorizontalLayout {
+                                            padding-left: 8px; padding-right: 8px;
+                                            Text { text: "Protected"; font-size: 10px; font-weight: 700; color: root.text_muted; vertical-alignment: center; }
+                                        }
+                                    }
+
+                                    if !p.is_protected : Rectangle {
+                                        height: 24px; y: 5px; border-radius: 6px;
+                                        background: root.bg_primary; border-width: 1px; border-color: root.border_col;
+                                        TouchArea {
+                                            clicked => {
+                                                root.armed_pid = -1;
+                                                root.end_process(p.pid_num, p.name, false);
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            padding-left: 9px; padding-right: 9px;
+                                            Text { text: "Close"; font-size: 10px; font-weight: 700; color: root.text_primary; vertical-alignment: center; }
+                                        }
+                                    }
+
+                                    if !p.is_protected : Rectangle {
+                                        height: 24px; y: 5px; border-radius: 6px;
+                                        background: root.armed_pid == p.pid_num ? #DC2626 : #D95B5B33;
+                                        border-width: 1px; border-color: #DC2626;
+                                        TouchArea {
+                                            clicked => {
+                                                if root.armed_pid == p.pid_num {
+                                                    root.armed_pid = -1;
+                                                    root.end_process(p.pid_num, p.name, true);
+                                                } else {
+                                                    root.armed_pid = p.pid_num;
+                                                }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            padding-left: 9px; padding-right: 9px;
+                                            Text {
+                                                text: root.armed_pid == p.pid_num ? "Confirm?" : "End Task";
+                                                font-size: 10px; font-weight: 700; vertical-alignment: center;
+                                                color: root.armed_pid == p.pid_num ? #FFFFFF : #D95B5B;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

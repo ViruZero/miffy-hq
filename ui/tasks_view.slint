@@ -1,0 +1,328 @@
+﻿import { ExamCardItem, TaskCardItem } from "types.slint";
+
+component TaskColumn inherits Rectangle {
+    in property <string> heading;
+    in property <string> bucket_id;
+    in property <bool> is_night: false;
+    in property <[TaskCardItem]> items: [];
+    callback add_task(string, string);
+    callback toggle_task(int);
+    callback delete_task(int);
+
+    private property <string> draft: "";
+    property <color> bg_col: root.is_night ? #1A2234 : #FFFFFF;
+    property <color> bg_card: root.is_night ? #222C44 : #F7F4EE;
+    property <color> border_col: root.is_night ? #2C3852 : #E2DDD5;
+    property <color> text_main: root.is_night ? #F1F5F9 : #1F242D;
+    property <color> text_sub: root.is_night ? #94A3B8 : #6B7280;
+    property <color> accent: root.is_night ? #E89B4C : #3B82F6;
+
+    border-radius: 12px;
+    background: root.bg_col;
+    border-width: 1px;
+    border-color: root.border_col;
+    clip: true;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            alignment: space-between;
+            Text { text: root.heading; font-size: 14px; font-weight: 700; color: root.text_main; }
+            Text { text: root.items.length; font-size: 11px; font-weight: 700; color: root.text_sub; vertical-alignment: center; }
+        }
+
+        Flickable {
+            vertical-stretch: 1;
+            content-height: list_col.preferred-height + 8px;
+            list_col := VerticalLayout {
+                width: parent.width;
+                spacing: 8px;
+
+                for t in root.items : Rectangle {
+                    border-radius: 9px;
+                    background: root.bg_card;
+                    border-width: 1px;
+                    border-color: t.is_exam && !t.completed ? #DC4453 : root.border_col;
+
+                    HorizontalLayout {
+                        padding: 10px;
+                        spacing: 10px;
+                        alignment: space-between;
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            // Check circle
+                            Rectangle {
+                                width: 18px; height: 18px; y: 6px; border-radius: 9px;
+                                background: t.completed ? #4EA87E : transparent;
+                                border-width: 1.5px; border-color: t.completed ? #4EA87E : root.text_sub;
+                                TouchArea { clicked => { root.toggle_task(t.id); } }
+                                if t.completed : Text { text: "v"; font-size: 9px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+
+                            VerticalLayout {
+                                spacing: 2px;
+                                Text {
+                                    text: "My lists > " + t.list_name + (t.is_exam ? " • EXAM" : "");
+                                    font-size: 9px; font-weight: 700;
+                                    color: t.is_exam ? #DC4453 : root.text_sub;
+                                }
+                                Text {
+                                    text: t.title;
+                                    font-size: 12px; font-weight: 600;
+                                    color: t.completed ? root.text_sub : root.text_main;
+                                    wrap: word-wrap;
+                                }
+                                Text { text: t.due_label; font-size: 10px; color: root.accent; }
+                            }
+                        }
+
+                        Rectangle {
+                            width: 22px; height: 22px; border-radius: 6px;
+                            TouchArea { clicked => { root.delete_task(t.id); } }
+                            Text { text: "x"; font-size: 10px; font-weight: 700; color: root.text_sub; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Inline + Add task box
+        HorizontalLayout {
+            spacing: 6px;
+            Rectangle {
+                horizontal-stretch: 1; height: 32px; border-radius: 8px;
+                background: root.bg_card; border-width: 1px; border-color: root.border_col;
+                if root.draft == "" : Text { x: 9px; height: parent.height; vertical-alignment: center; text: "+ Add task"; font-size: 11px; color: root.text_sub; }
+                TextInput {
+                    x: 9px; width: parent.width - 18px; height: parent.height;
+                    vertical-alignment: center; font-size: 12px; color: root.text_main;
+                    text <=> root.draft;
+                    accepted => {
+                        if root.draft != "" { root.add_task(root.draft, root.bucket_id); root.draft = ""; }
+                    }
+                }
+            }
+            if root.draft != "" : Rectangle {
+                width: 44px; height: 32px; border-radius: 8px; background: root.accent;
+                TouchArea { clicked => { root.add_task(root.draft, root.bucket_id); root.draft = ""; } }
+                Text { text: "Add"; font-size: 11px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+    }
+}
+
+export component TasksView inherits Rectangle {
+    in property <bool> is_night: false;
+    in property <string> active_filter: "all";
+    in property <int> my_day_count: 0;
+    in property <int> next7_count: 0;
+    in property <int> all_count: 0;
+    in property <int> school_count: 0;
+    in property <int> personal_count: 0;
+    in property <int> projects_count: 0;
+    in property <int> exams_count: 0;
+    in property <[ExamCardItem]> exam_radar: [];
+    in property <[TaskCardItem]> today_items: [];
+    in property <[TaskCardItem]> tomorrow_items: [];
+    in property <[TaskCardItem]> upcoming_items: [];
+
+    callback set_filter(string);
+    callback add_task(string, string, string);
+    callback add_exam(string, string, string);
+    callback toggle_task(int);
+    callback delete_task(int);
+
+    private property <bool> show_exam_form: false;
+    private property <string> exam_title: "";
+    private property <string> exam_date: "2026-12-15";
+    private property <string> exam_course: "Engineering";
+
+    property <color> bg_stage: root.is_night ? #121826 : #F3EDE3;
+    property <color> bg_rail: root.is_night ? #182133 : #FBF7F0;
+    property <color> border_col: root.is_night ? #2C3852 : #DFD5C5;
+    property <color> text_main: root.is_night ? #F1F5F9 : #1F242D;
+    property <color> text_sub: root.is_night ? #94A3B8 : #6B7280;
+    property <color> accent: root.is_night ? #E89B4C : #3B82F6;
+
+    border-radius: 12px; background: root.bg_stage; border-width: 1px; border-color: root.border_col; clip: true;
+
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 14px;
+
+        // LEFT NAVIGATION RAIL (matching Any.do reference)
+        Rectangle {
+            width: 210px; border-radius: 12px; background: root.bg_rail; border-width: 1px; border-color: root.border_col;
+            VerticalLayout {
+                padding: 12px; spacing: 6px; alignment: start;
+                Text { text: "Tasks"; font-size: 16px; font-weight: 700; color: root.text_main; }
+
+                for nav in [
+                    { id: "my_day", lbl: "My day",       cnt: root.my_day_count },
+                    { id: "next7",  lbl: "Next 7 days",  cnt: root.next7_count },
+                    { id: "all",    lbl: "All my tasks", cnt: root.all_count },
+                ] : Rectangle {
+                    height: 34px; border-radius: 8px;
+                    background: root.active_filter == nav.id ? (root.is_night ? #243352 : #E8F0FE) : transparent;
+                    TouchArea { clicked => { root.set_filter(nav.id); } }
+                    HorizontalLayout {
+                        padding-left: 10px; padding-right: 10px; alignment: space-between;
+                        Text { text: nav.lbl; font-size: 12px; font-weight: root.active_filter == nav.id ? 700 : 500; color: root.active_filter == nav.id ? root.accent : root.text_main; vertical-alignment: center; }
+                        Text { text: nav.cnt; font-size: 10px; font-weight: 700; color: root.text_sub; vertical-alignment: center; }
+                    }
+                }
+
+                Rectangle { height: 1px; background: root.border_col; }
+                Text { text: "MY LISTS"; font-size: 10px; font-weight: 700; color: root.text_sub; }
+
+                for lst in [
+                    { id: "School",   cnt: root.school_count },
+                    { id: "Exams",    cnt: root.exams_count },
+                    { id: "Projects", cnt: root.projects_count },
+                    { id: "Personal", cnt: root.personal_count },
+                ] : Rectangle {
+                    height: 32px; border-radius: 8px;
+                    background: root.active_filter == lst.id ? (root.is_night ? #243352 : #E8F0FE) : transparent;
+                    TouchArea { clicked => { root.set_filter(lst.id); } }
+                    HorizontalLayout {
+                        padding-left: 10px; padding-right: 10px; alignment: space-between;
+                        Text { text: lst.id; font-size: 12px; font-weight: root.active_filter == lst.id ? 700 : 500; color: lst.id == "Exams" ? #DC4453 : root.text_main; vertical-alignment: center; }
+                        Text { text: lst.cnt; font-size: 10px; font-weight: 700; color: root.text_sub; vertical-alignment: center; }
+                    }
+                }
+            }
+        }
+
+        // RIGHT MAIN WORKSPACE: Exam Dates Radar + 3 Kanban Columns
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 12px;
+
+            // PINNED UPCOMING EXAM DATES RADAR
+            Rectangle {
+                border-radius: 12px;
+                background: root.bg_rail;
+                border-width: 1.5px;
+                border-color: root.exam_radar.length > 0 ? #DC445388 : root.border_col;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        alignment: space-between;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: "Upcoming Exam Dates"; font-size: 14px; font-weight: 700; color: #DC4453; vertical-alignment: center; }
+                            Text { text: "Auto-synced from Canvas + manual exams"; font-size: 10px; color: root.text_sub; vertical-alignment: center; }
+                        }
+                        Rectangle {
+                            height: 28px; border-radius: 14px; background: #DC4453;
+                            TouchArea { clicked => { root.show_exam_form = !root.show_exam_form; } }
+                            HorizontalLayout {
+                                padding-left: 12px; padding-right: 12px;
+                                Text { text: root.show_exam_form ? "Cancel" : "+ Add Exam Date"; font-size: 11px; font-weight: 700; color: #FFFFFF; vertical-alignment: center; }
+                            }
+                        }
+                    }
+
+                    if root.show_exam_form : HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle {
+                            horizontal-stretch: 2; height: 32px; border-radius: 7px; background: root.bg_stage; border-width: 1px; border-color: root.border_col;
+                            if root.exam_title == "" : Text { x: 8px; height: parent.height; vertical-alignment: center; text: "Exam name (e.g. Thermo Exam 2)"; font-size: 11px; color: root.text_sub; }
+                            TextInput { x: 8px; width: parent.width - 16px; height: parent.height; vertical-alignment: center; font-size: 11px; color: root.text_main; text <=> root.exam_title; }
+                        }
+                        Rectangle {
+                            width: 120px; height: 32px; border-radius: 7px; background: root.bg_stage; border-width: 1px; border-color: root.border_col;
+                            TextInput { x: 8px; width: parent.width - 16px; height: parent.height; vertical-alignment: center; font-size: 11px; color: root.text_main; text <=> root.exam_date; }
+                        }
+                        Rectangle {
+                            width: 130px; height: 32px; border-radius: 7px; background: root.bg_stage; border-width: 1px; border-color: root.border_col;
+                            TextInput { x: 8px; width: parent.width - 16px; height: parent.height; vertical-alignment: center; font-size: 11px; color: root.text_main; text <=> root.exam_course; }
+                        }
+                        Rectangle {
+                            width: 82px; height: 32px; border-radius: 7px; background: #DC4453;
+                            TouchArea {
+                                clicked => {
+                                    if root.exam_title != "" {
+                                        root.add_exam(root.exam_title, root.exam_date, root.exam_course);
+                                        root.exam_title = ""; root.show_exam_form = false;
+                                    }
+                                }
+                            }
+                            Text { text: "Save"; font-size: 11px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+
+                    if root.exam_radar.length == 0 : Text {
+                        text: "No exams on the radar yet — connect your Canvas feed in Calendar or click '+ Add Exam Date' when your professor announces one.";
+                        font-size: 11px; color: root.text_sub;
+                    }
+
+                    if root.exam_radar.length > 0 : HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        for ex in root.exam_radar : Rectangle {
+                            width: 215px; height: 64px; border-radius: 9px;
+                            background: ex.is_urgent ? (root.is_night ? #3B1B26 : #FEE2E2) : root.bg_stage;
+                            border-width: 1px; border-color: ex.is_urgent ? #DC4453 : root.border_col;
+                            VerticalLayout {
+                                padding: 8px; spacing: 3px;
+                                HorizontalLayout {
+                                    alignment: space-between;
+                                    Rectangle {
+                                        height: 18px; border-radius: 9px; background: ex.is_urgent ? #DC4453 : #E89B4C;
+                                        HorizontalLayout { padding-left: 7px; padding-right: 7px; Text { text: ex.countdown; font-size: 9px; font-weight: 700; color: #FFFFFF; vertical-alignment: center; } }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        Text { text: ex.date_label; font-size: 10px; font-weight: 700; color: root.text_sub; vertical-alignment: center; }
+                                        if ex.can_delete : Rectangle {
+                                            width: 16px; height: 16px;
+                                            TouchArea { clicked => { root.delete_task(ex.id); } }
+                                            Text { text: "x"; font-size: 9px; font-weight: 700; color: root.text_sub; horizontal-alignment: center; vertical-alignment: center; }
+                                        }
+                                    }
+                                }
+                                Text { text: ex.title; font-size: 11px; font-weight: 700; color: root.text_main; overflow: elide; }
+                                Text { text: ex.course; font-size: 9px; color: root.text_sub; overflow: elide; }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3 KANBAN TASK COLUMNS: Today | Tomorrow | Upcoming
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 12px;
+
+                TaskColumn {
+                    horizontal-stretch: 1; heading: "Today"; bucket_id: "today"; is_night: root.is_night;
+                    items: root.today_items;
+                    add_task(t, b) => { root.add_task(t, b, root.active_filter); }
+                    toggle_task(id) => { root.toggle_task(id); }
+                    delete_task(id) => { root.delete_task(id); }
+                }
+                TaskColumn {
+                    horizontal-stretch: 1; heading: "Tomorrow"; bucket_id: "tomorrow"; is_night: root.is_night;
+                    items: root.tomorrow_items;
+                    add_task(t, b) => { root.add_task(t, b, root.active_filter); }
+                    toggle_task(id) => { root.toggle_task(id); }
+                    delete_task(id) => { root.delete_task(id); }
+                }
+                TaskColumn {
+                    horizontal-stretch: 1; heading: "Upcoming"; bucket_id: "upcoming"; is_night: root.is_night;
+                    items: root.upcoming_items;
+                    add_task(t, b) => { root.add_task(t, b, root.active_filter); }
+                    toggle_task(id) => { root.toggle_task(id); }
+                    delete_task(id) => { root.delete_task(id); }
+                }
+            }
+        }
+    }
+}

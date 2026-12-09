@@ -1,0 +1,49 @@
+﻿export component WorkspaceStub inherits Rectangle {
+    in property <bool> is_night: false;
+    in property <int> active_view: 6;
+    callback back_to_dashboard();
+
+    property <color> bg_panel: root.is_night ? #1A2234 : #F4ECDF;
+    property <color> bg_card: root.is_night ? #131A2A : #FBF7F0;
+    property <color> border_tint: root.is_night ? #2C3852 : #D8C9B4;
+    property <color> text_main: root.is_night ? #F1F5F9 : #2F261F;
+    property <color> text_sub: root.is_night ? #94A3B8 : #6E6053;
+    property <color> accent: root.is_night ? #E89B4C : #7FA384;
+
+    border-radius: 12px; background: root.bg_panel; border-width: 1px; border-color: root.border_tint;
+
+    VerticalLayout {
+        alignment: center; padding: 40px;
+        Rectangle {
+            max-width: 560px; border-radius: 14px; background: root.bg_card; border-width: 1px; border-color: root.border_tint;
+            VerticalLayout {
+                padding: 28px; spacing: 12px;
+                Text {
+                    text: root.active_view == 6 ? "Calendar — Coming in Sprint 2"
+                        : root.active_view == 7 ? "Task List & Exam Radar — Coming in Sprint 3"
+                        : "Sticky Wall Roadmap Canvas — Coming in Sprint 4";
+                    font-size: 18px; font-weight: 700; color: root.text_main;
+                }
+                Text {
+                    text: root.active_view == 6
+                        ? "Multi-provider calendar sync (Apple iCloud, Google, Outlook, and Canvas LMS feed), custom themes/colors, mini-month navigation, and Today's Events."
+                        : root.active_view == 7
+                        ? "Today / Tomorrow / Upcoming task columns backed by SQLite, plus a pinned Upcoming Exams radar that automatically highlights exams and quizzes from Canvas."
+                        : "Dot-grid project roadmapping board with draggable color sticky cards, checklists, and curved Bezier connector lines between ideas.";
+                    font-size: 13px; color: root.text_sub; wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Rectangle {
+                        height: 34px; border-radius: 8px; background: root.accent;
+                        TouchArea { clicked => { root.back_to_dashboard(); } }
+                        HorizontalLayout {
+                            padding-left: 16px; padding-right: 16px;
+                            Text { text: "Back to HQ Office"; font-size: 12px; font-weight: 700; color: #FFFFFF; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

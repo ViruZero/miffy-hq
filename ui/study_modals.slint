@@ -1,0 +1,266 @@
+﻿import { SoundscapeItem } from "types.slint";
+
+export component CustomizeTimerModal inherits Rectangle {
+    in property <string> mode: "stopwatch";
+    in property <string> mode_label: "Default";
+    in property <int> custom_mins: 45;
+    callback select_mode(string);
+    callback adjust_custom(int);
+    callback close_modal();
+
+    background: #070B14AA;
+    TouchArea { clicked => { root.close_modal(); } }
+
+    Rectangle {
+        width: 440px;
+        height: 530px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 16px;
+        background: #111827;
+        border-width: 1px;
+        border-color: #29354D;
+
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 10px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text { text: "Customize Timer"; font-size: 18px; font-weight: 700; color: #F8FAFC; vertical-alignment: center; }
+                Rectangle {
+                    width: 30px; height: 30px; border-radius: 15px; background: #1E293B; border-width: 1px; border-color: #334155;
+                    TouchArea { clicked => { root.close_modal(); } }
+                    Text { text: "X"; font-size: 11px; font-weight: 700; color: #CBD5E1; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+
+            Rectangle { height: 1px; background: #1F2A40; }
+            Text { text: "Current mode: " + root.mode_label; font-size: 12px; color: #CBD5E1; }
+
+            for opt in [
+                { id: "stopwatch", badge: "00", title: "Default",       desc: "Count up freely" },
+                { id: "pomo25",    badge: "25", title: "25m Pomodoro",  desc: "25m focus + 5m break" },
+                { id: "pomo50",    badge: "50", title: "50m Pomodoro",  desc: "50m focus + 10m break" },
+                { id: "hour60",    badge: "1h", title: "1 Hour",        desc: "60 minute countdown" },
+                { id: "hour120",   badge: "2h", title: "2 Hours",       desc: "120 minute countdown" },
+                { id: "custom",    badge: "++", title: "Custom",        desc: "Set your own duration (" + root.custom_mins + "m)" },
+            ] : Rectangle {
+                height: 58px;
+                border-radius: 10px;
+                background: root.mode == opt.id ? #123347 : #161F31;
+                border-width: 1.5px;
+                border-color: root.mode == opt.id ? #38BDF8 : #26334A;
+                clip: true;
+
+                TouchArea {
+                    clicked => {
+                        root.select_mode(opt.id);
+                        if opt.id != "custom" { root.close_modal(); }
+                    }
+                }
+
+                if root.mode == opt.id : Rectangle {
+                    x: 0px; y: 8px; width: 3.5px; height: parent.height - 16px;
+                    border-radius: 2px; background: #38BDF8;
+                }
+
+                HorizontalLayout {
+                    padding-left: 16px; padding-right: 16px; spacing: 12px; alignment: space-between;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Rectangle {
+                            width: 30px; height: 30px; y: 14px; border-radius: 8px;
+                            background: root.mode == opt.id ? #1E4D6B : #1E293B;
+                            Text { text: opt.badge; font-size: 11px; font-weight: 700; color: #38BDF8; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                        VerticalLayout {
+                            alignment: center; spacing: 2px;
+                            Text { text: opt.title; font-size: 13px; font-weight: 700; color: #F8FAFC; }
+                            Text { text: opt.desc; font-size: 11px; color: #94A3B8; }
+                        }
+                    }
+
+                    if opt.id == "custom" : HorizontalLayout {
+                        spacing: 6px; alignment: end;
+                        Rectangle {
+                            width: 34px; height: 26px; y: 16px; border-radius: 6px; background: #1E293B;
+                            TouchArea { clicked => { root.select_mode("custom"); root.adjust_custom(-5); } }
+                            Text { text: "-5"; font-size: 11px; font-weight: 700; color: #F8FAFC; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                        Rectangle {
+                            width: 34px; height: 26px; y: 16px; border-radius: 6px; background: #1E293B;
+                            TouchArea { clicked => { root.select_mode("custom"); root.adjust_custom(5); } }
+                            Text { text: "+5"; font-size: 11px; font-weight: 700; color: #F8FAFC; horizontal-alignment: center; vertical-alignment: center; }
+                        }
+                    }
+
+                    if opt.id != "custom" && root.mode == opt.id : Text {
+                        text: "OK"; font-size: 11px; font-weight: 700; color: #38BDF8; vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component FocusAudioModal inherits Rectangle {
+    in property <string> audio_status: "Ready";
+    in property <int> volume_pct: 70;
+    in property <bool> loop_on: true;
+    in property <[SoundscapeItem]> soundscapes: [];
+
+    callback play_track(string);
+    callback add_stream(string, string);
+    callback adjust_volume(float);
+    callback toggle_loop();
+    callback stop_audio();
+    callback close_modal();
+
+    private property <int> tab_idx: 0; // 0=Soundscapes, 1=Custom Stream Link
+    private property <string> title_draft: "";
+    private property <string> url_draft: "";
+
+    background: #070B14AA;
+    TouchArea { clicked => { root.close_modal(); } }
+
+    Rectangle {
+        width: 560px;
+        height: 440px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 16px;
+        background: #111827;
+        border-width: 1px;
+        border-color: #29354D;
+
+        TouchArea { }
+
+        VerticalLayout {
+            padding: 18px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Focus Audio"; font-size: 16px; font-weight: 700; color: #F8FAFC; vertical-alignment: center; }
+                    Text { text: "•  " + root.audio_status; font-size: 11px; color: #38BDF8; vertical-alignment: center; overflow: elide; }
+                }
+                Rectangle {
+                    width: 28px; height: 28px; border-radius: 14px; background: #1E293B;
+                    TouchArea { clicked => { root.close_modal(); } }
+                    Text { text: "X"; font-size: 11px; font-weight: 700; color: #CBD5E1; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+
+            // Tabs
+            HorizontalLayout {
+                spacing: 8px;
+                for tb in [{ i: 0, lbl: "Soundscapes (In-App)" }, { i: 1, lbl: "Add YouTube / Stream Link" }] : Rectangle {
+                    horizontal-stretch: 1; height: 34px; border-radius: 8px;
+                    background: root.tab_idx == tb.i ? #16374B : #161F31;
+                    border-width: 1px; border-color: root.tab_idx == tb.i ? #38BDF8 : #26334A;
+                    TouchArea { clicked => { root.tab_idx = tb.i; } }
+                    Text { text: tb.lbl; font-size: 12px; font-weight: 700; color: #F8FAFC; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+
+            if root.tab_idx == 0 : Rectangle {
+                vertical-stretch: 1; background: transparent; clip: true;
+                Flickable {
+                    content-height: sc_col.preferred-height + 8px;
+                    sc_col := VerticalLayout {
+                        width: parent.width; spacing: 8px;
+                        for tr in root.soundscapes : Rectangle {
+                            height: 44px; border-radius: 10px;
+                            background: tr.is_active ? #123347 : #172033;
+                            border-width: 1px; border-color: tr.is_active ? #38BDF8 : #26334A;
+                            TouchArea { clicked => { root.play_track(tr.id); } }
+                            HorizontalLayout {
+                                padding-left: 14px; padding-right: 14px; alignment: space-between;
+                                VerticalLayout {
+                                    alignment: center; spacing: 1px;
+                                    Text { text: tr.title; font-size: 13px; font-weight: 700; color: #F8FAFC; }
+                                    Text { text: tr.subtitle; font-size: 10px; color: #94A3B8; }
+                                }
+                                Text {
+                                    text: tr.is_active ? "Playing" : "Play";
+                                    font-size: 11px; font-weight: 700; vertical-alignment: center;
+                                    color: tr.is_active ? #34D399 : #38BDF8;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.tab_idx == 1 : VerticalLayout {
+                vertical-stretch: 1; spacing: 10px; alignment: start;
+                Text {
+                    text: "Paste a YouTube study link (streams natively via yt-dlp) or any direct .mp3 / Icecast radio stream URL. Playback stays 100% inside Miffy HQ.";
+                    font-size: 11px; color: #94A3B8; wrap: word-wrap;
+                }
+                Rectangle {
+                    height: 36px; border-radius: 8px; background: #161F31; border-width: 1px; border-color: #26334A;
+                    if root.title_draft == "" : Text { x: 10px; height: parent.height; vertical-alignment: center; text: "Track title (e.g. Ghibli Piano Study)"; font-size: 12px; color: #64748B; }
+                    TextInput { x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center; color: #F8FAFC; font-size: 12px; text <=> root.title_draft; }
+                }
+                Rectangle {
+                    height: 36px; border-radius: 8px; background: #161F31; border-width: 1px; border-color: #26334A;
+                    if root.url_draft == "" : Text { x: 10px; height: parent.height; vertical-alignment: center; text: "https://www.youtube.com/watch?v=... or https://.../stream.mp3"; font-size: 12px; color: #64748B; }
+                    TextInput { x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center; color: #F8FAFC; font-size: 12px; text <=> root.url_draft; }
+                }
+                Rectangle {
+                    height: 36px; border-radius: 8px; background: #0EA5E9;
+                    TouchArea {
+                        clicked => {
+                            if root.url_draft != "" {
+                                root.add_stream(root.title_draft, root.url_draft);
+                                root.title_draft = ""; root.url_draft = ""; root.tab_idx = 0;
+                            }
+                        }
+                    }
+                    Text { text: "Save & Play In-App"; font-size: 12px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+
+            // Bottom Controls: Volume, Stop, Loop
+            Rectangle { height: 1px; background: #1F2A40; }
+            HorizontalLayout {
+                alignment: space-between;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: "Vol: " + root.volume_pct + "%"; font-size: 12px; font-weight: 700; color: #CBD5E1; vertical-alignment: center; }
+                    Rectangle {
+                        width: 30px; height: 28px; border-radius: 7px; background: #1E293B;
+                        TouchArea { clicked => { root.adjust_volume(-0.1); } }
+                        Text { text: "-"; font-size: 14px; font-weight: 700; color: #F8FAFC; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                    Rectangle {
+                        width: 30px; height: 28px; border-radius: 7px; background: #1E293B;
+                        TouchArea { clicked => { root.adjust_volume(0.1); } }
+                        Text { text: "+"; font-size: 14px; font-weight: 700; color: #F8FAFC; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        height: 28px; border-radius: 7px; background: #1E293B;
+                        TouchArea { clicked => { root.stop_audio(); } }
+                        HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Stop"; font-size: 11px; font-weight: 700; color: #F87171; vertical-alignment: center; } }
+                    }
+                    Rectangle {
+                        height: 28px; border-radius: 7px;
+                        background: root.loop_on ? #123347 : #1E293B;
+                        border-width: 1px; border-color: root.loop_on ? #38BDF8 : #334155;
+                        TouchArea { clicked => { root.toggle_loop(); } }
+                        HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: root.loop_on ? "Loop: ON" : "Loop: OFF"; font-size: 11px; font-weight: 700; color: #38BDF8; vertical-alignment: center; } }
+                    }
+                }
+            }
+        }
+    }
+}
