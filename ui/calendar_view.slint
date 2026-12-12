@@ -1,5 +1,5 @@
-﻿import { CalDayCell, CalEventItem, CalFeedItem } from "types.slint";
-import { NewEventModal, CalendarFeedsModal } from "calendar_modals.slint";
+import { CalDayCell, CalFeedItem, CalWeekDay, CalAllDayItem, CalTimedEvent, CalHourLabel } from "types.slint";
+import { NewEventModal, CalendarEventModal, CalendarFeedsModal } from "calendar_modals.slint";
 
 export component CalendarView inherits Rectangle {
     in property <bool> is_night: false;
@@ -7,152 +7,464 @@ export component CalendarView inherits Rectangle {
     in property <string> theme_name: "Warm Cream";
     in property <string> month_title: "December 2026";
     in property <string> selected_date: "2026-12-08";
-    in property <string> selected_label: "Tue, Dec 08";
     in property <string> category_filter: "All";
     in property <string> sync_status: "";
     in property <[CalDayCell]> days: [];
-    in property <[CalEventItem]> selected_events: [];
-    in property <[CalEventItem]> yesterday_events: [];
     in property <[CalFeedItem]> feeds: [];
+    in property <int> view_mode: 0;
+    in property <[CalWeekDay]> week_days: [];
+    in property <[CalAllDayItem]> all_day_items: [];
+    in property <[CalTimedEvent]> timed_events: [];
+    in property <[CalHourLabel]> hours: [];
+    in property <int> current_time_minutes: 0;
+
+    in-out property <bool> new_event_open: false;
+    in-out property <bool> detail_open: false;
+    in-out property <bool> feeds_open: false;
+    in-out property <string> modal_date: "2026-12-08";
+    in-out property <string> modal_time: "09:00";
+    in-out property <string> modal_title: "";
+    in-out property <string> modal_category: "Personal";
+    in-out property <int> modal_editing_id: -1;
 
     callback shift_month(int);
     callback jump_today();
     callback select_date(string);
     callback set_filter(string);
     callback cycle_theme();
+    callback set_view(int);
+    callback week_slot_clicked(string, float);
     callback add_event(string, string, string, string);
+    callback update_event(int, string, string, string, string);
     callback delete_event(int);
     callback add_feed(string, string, string);
     callback delete_feed(int);
     callback sync_now();
 
-    private property <bool> show_new_event: false;
-    private property <bool> show_feeds: false;
-    private property <string> modal_date: "2026-12-08";
+    private property <bool> dark_mode: root.is_night || root.theme_idx == 4;
+    private property <color> bg_stage: root.dark_mode ? #121826
+                                      : root.theme_idx == 1 ? #F4F6FA
+                                      : root.theme_idx == 2 ? #EEF4EE
+                                      : root.theme_idx == 3 ? #FBF1F3
+                                      : #F5EFE6;
+    private property <color> bg_card: root.dark_mode ? #1A2234 : #FFFDF8;
+    private property <color> bg_cream: root.dark_mode ? #1E293B : #FFF8E7;
+    private property <color> border_col: root.dark_mode ? #2B3752 : #E2D6C3;
+    private property <color> text_main: root.dark_mode ? #F1F5F9 : #3C3328;
+    private property <color> text_sub: root.dark_mode ? #94A3B8 : #8B7E6B;
+    private property <color> terracotta: root.dark_mode ? #E89B4C : #D9784A;
+    private property <color> today_tint: root.dark_mode ? #2A2330 : #FCEBDF;
+    private property <color> all_day_bg: root.dark_mode ? #1B253A : #FBF4E7;
+    private property <color> event_bg: root.dark_mode ? #202B3E : #FFF8E7;
+    private property <color> event_border: root.dark_mode ? #37455E : #E8DAC4;
 
-    property <bool> dark_mode: root.is_night || root.theme_idx == 4;
-    property <color> bg_stage: root.dark_mode ? #121826
-                             : root.theme_idx == 1 ? #F4F6FA
-                             : root.theme_idx == 2 ? #EEF4EE
-                             : root.theme_idx == 3 ? #FBF1F3
-                             : #F5EFE6;
-    property <color> bg_card: root.dark_mode ? #1A2234 : #FFFFFF;
-    property <color> border_col: root.dark_mode ? #2B3752 : #E2DDD5;
-    property <color> text_main: root.dark_mode ? #F1F5F9 : #1F242D;
-    property <color> text_sub: root.dark_mode ? #94A3B8 : #6B7280;
-    property <color> accent: root.theme_idx == 2 ? #5F8D6B
-                           : root.theme_idx == 3 ? #D96B8C
-                           : root.theme_idx == 1 ? #3B82F6
-                           : (root.dark_mode ? #E89B4C : #3B82F6);
+    private property <length> gutter_width: 48px;
+    private property <length> hour_height: 56px;
 
-    border-radius: 12px; background: root.bg_stage; border-width: 1px; border-color: root.border_col; clip: true;
+    private property <int> detail_id: -1;
+    private property <string> detail_title: "";
+    private property <string> detail_date: "";
+    private property <string> detail_time: "";
+    private property <string> detail_category: "Personal";
+    private property <bool> detail_local: false;
 
-    HorizontalLayout {
-        padding: 14px; spacing: 14px;
+    border-radius: 12px;
+    background: root.bg_stage;
+    border-width: 1px;
+    border-color: root.border_col;
+    clip: true;
 
-        // LEFT RAIL
-        VerticalLayout {
-            width: 252px; spacing: 12px;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+
+        // Title, month, navigation and the Week/Month switcher.
+        HorizontalLayout {
+            spacing: 12px;
+
+            VerticalLayout {
+                spacing: 1px;
+                Text {
+                    text: "Calendar";
+                    font-size: 23px; font-weight: 700; color: root.text_main;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.month_title;
+                    font-size: 11.5px; color: root.text_sub;
+                    vertical-alignment: center;
+                }
+            }
+
+            Rectangle { horizontal-stretch: 1; background: transparent; }
+
+            HorizontalLayout {
+                spacing: 3px;
+                Rectangle {
+                    width: 30px; height: 30px; border-radius: 8px;
+                    background: root.bg_card; border-width: 1px; border-color: root.border_col;
+                    TouchArea { clicked => { root.shift_month(-1); } }
+                    Text {
+                        text: "<"; font-size: 13px; font-weight: 700; color: root.text_main;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                }
+                Rectangle {
+                    width: 62px; height: 30px; border-radius: 8px;
+                    background: root.bg_card; border-width: 1px; border-color: root.border_col;
+                    TouchArea { clicked => { root.jump_today(); } }
+                    Text {
+                        text: "Today"; font-size: 10.5px; font-weight: 700; color: root.text_main;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                }
+                Rectangle {
+                    width: 30px; height: 30px; border-radius: 8px;
+                    background: root.bg_card; border-width: 1px; border-color: root.border_col;
+                    TouchArea { clicked => { root.shift_month(1); } }
+                    Text {
+                        text: ">"; font-size: 13px; font-weight: 700; color: root.text_main;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                }
+            }
 
             Rectangle {
-                border-radius: 12px; background: root.bg_card; border-width: 1px; border-color: root.border_col;
-                VerticalLayout {
-                    padding: 12px; spacing: 7px;
-                    HorizontalLayout {
-                        alignment: space-between;
-                        Rectangle {
-                            width: 24px; height: 24px; border-radius: 6px; background: root.bg_stage;
-                            TouchArea { clicked => { root.shift_month(-1); } }
-                            Text { text: "<"; font-size: 11px; font-weight: 700; color: root.text_main; horizontal-alignment: center; vertical-alignment: center; }
-                        }
-                        Text { text: root.month_title; font-size: 12px; font-weight: 700; color: root.text_main; vertical-alignment: center; }
-                        Rectangle {
-                            width: 24px; height: 24px; border-radius: 6px; background: root.bg_stage;
-                            TouchArea { clicked => { root.shift_month(1); } }
-                            Text { text: ">"; font-size: 11px; font-weight: 700; color: root.text_main; horizontal-alignment: center; vertical-alignment: center; }
-                        }
-                    }
-
-                    HorizontalLayout {
-                        for d in ["S", "M", "T", "W", "T", "F", "S"] : Text {
-                            horizontal-stretch: 1; text: d; font-size: 9px; font-weight: 700; color: root.text_sub; horizontal-alignment: center;
-                        }
-                    }
-
-                    for wk in [0, 1, 2, 3, 4, 5] : HorizontalLayout {
-                        height: 22px;
-                        for dy in [0, 1, 2, 3, 4, 5, 6] : Rectangle {
-                            horizontal-stretch: 1; border-radius: 11px;
-                            background: root.days[wk * 7 + dy].is_selected ? root.accent
-                                      : root.days[wk * 7 + dy].is_today ? #3B82F633 : transparent;
-                            TouchArea {
-                                clicked => { root.select_date(root.days[wk * 7 + dy].date_ymd); }
-                                double-clicked => {
-                                    root.select_date(root.days[wk * 7 + dy].date_ymd);
-                                    root.modal_date = root.days[wk * 7 + dy].date_ymd;
-                                    root.show_new_event = true;
-                                }
-                            }
-                            Text {
-                                text: root.days[wk * 7 + dy].day_num; font-size: 10px;
-                                font-weight: root.days[wk * 7 + dy].has_events || root.days[wk * 7 + dy].is_today ? 700 : 400;
-                                color: root.days[wk * 7 + dy].is_selected ? #FFFFFF
-                                     : root.days[wk * 7 + dy].in_month ? root.text_main : root.text_sub;
-                                horizontal-alignment: center; vertical-alignment: center;
-                            }
-                        }
-                    }
-
-                    Rectangle { height: 1px; background: root.border_col; }
-
-                    HorizontalLayout {
-                        spacing: 4px;
-                        for cat in [{ n: "All", c: #64748B }, { n: "Canvas", c: #8B5CF6 }, { n: "Exams", c: #DC4453 }, { n: "Holidays", c: #D97706 }] : Rectangle {
-                            horizontal-stretch: 1; height: 22px; border-radius: 11px;
-                            background: root.category_filter == cat.n ? cat.c : root.bg_stage;
-                            TouchArea { clicked => { root.set_filter(cat.n); } }
-                            Text { text: cat.n; font-size: 9px; font-weight: 700; color: root.category_filter == cat.n ? #FFFFFF : root.text_main; horizontal-alignment: center; vertical-alignment: center; }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: 4px;
-                        for cat in [{ n: "Classes", c: #3B82F6 }, { n: "Work", c: #E89B4C }, { n: "Personal", c: #4EA87E }] : Rectangle {
-                            horizontal-stretch: 1; height: 22px; border-radius: 11px;
-                            background: root.category_filter == cat.n ? cat.c : root.bg_stage;
-                            TouchArea { clicked => { root.set_filter(cat.n); } }
-                            Text { text: cat.n; font-size: 9px; font-weight: 700; color: root.category_filter == cat.n ? #FFFFFF : root.text_main; horizontal-alignment: center; vertical-alignment: center; }
+                height: 32px; border-radius: 16px;
+                background: root.bg_card; border-width: 1px; border-color: root.border_col;
+                HorizontalLayout {
+                    padding: 2px;
+                    spacing: 2px;
+                    for v in [{ mode: 0, label: "Week" }, { mode: 1, label: "Month" }] : Rectangle {
+                        width: 62px; height: 26px; border-radius: 13px;
+                        background: root.view_mode == v.mode ? root.terracotta : transparent;
+                        TouchArea { clicked => { root.set_view(v.mode); } }
+                        Text {
+                            text: v.label; font-size: 10.5px; font-weight: 700;
+                            color: root.view_mode == v.mode ? #FFFFFF : root.text_sub;
+                            horizontal-alignment: center; vertical-alignment: center;
                         }
                     }
                 }
             }
 
             Rectangle {
-                vertical-stretch: 1; border-radius: 12px; background: root.bg_card; border-width: 1px; border-color: root.border_col; clip: true;
-                VerticalLayout {
-                    padding: 12px; spacing: 6px;
-                    Text { text: root.selected_label + " Events"; font-size: 12px; font-weight: 700; color: root.text_main; }
-                    if root.selected_events.length == 0 : Text { text: "No events — double-click a day to add"; font-size: 10px; color: root.text_sub; }
-                    Flickable {
-                        vertical-stretch: 1; content-height: sel_col.preferred-height + 8px;
-                        sel_col := VerticalLayout {
-                            width: parent.width; spacing: 6px;
-                            for ev in root.selected_events : Rectangle {
-                                border-radius: 7px; background: root.bg_stage;
-                                HorizontalLayout {
-                                    padding: 7px; spacing: 8px; alignment: space-between;
-                                    HorizontalLayout {
-                                        spacing: 6px;
-                                        Rectangle { width: 6px; height: 26px; border-radius: 3px; background: ev.chip_color; }
-                                        VerticalLayout {
-                                            alignment: center; spacing: 1px;
-                                            Text { text: ev.title; font-size: 11px; font-weight: 700; color: root.text_main; overflow: elide; max-width: 155px; }
-                                            Text { text: ev.start_time + " • " + ev.category; font-size: 9px; color: root.text_sub; }
+                width: 108px; height: 32px; border-radius: 9px;
+                background: root.terracotta;
+                TouchArea {
+                    clicked => {
+                        root.modal_editing_id = -1;
+                        root.modal_title = "";
+                        root.modal_date = root.selected_date;
+                        root.modal_time = "09:00";
+                        root.modal_category = "Personal";
+                        root.new_event_open = true;
+                    }
+                }
+                Text {
+                    text: "+ New Event"; font-size: 10.5px; font-weight: 700; color: #FFFFFF;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+            }
+        }
+
+        // Filters and secondary calendar actions.
+        HorizontalLayout {
+            spacing: 5px;
+            for c in [
+                { name: "All", w: 42px },
+                { name: "Classes", w: 64px },
+                { name: "Work", w: 50px },
+                { name: "Personal", w: 70px },
+                { name: "Canvas", w: 58px },
+                { name: "Exams", w: 54px },
+                { name: "Holidays", w: 66px }
+            ] : Rectangle {
+                width: c.w; height: 25px; border-radius: 12.5px;
+                background: root.category_filter == c.name ? root.terracotta : root.bg_card;
+                border-width: 1px;
+                border-color: root.category_filter == c.name ? root.terracotta : root.border_col;
+                TouchArea { clicked => { root.set_filter(c.name); } }
+                Text {
+                    text: c.name; font-size: 9.5px; font-weight: 700;
+                    color: root.category_filter == c.name ? #FFFFFF : root.text_sub;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+            }
+
+            Rectangle { horizontal-stretch: 1; background: transparent; }
+
+            Rectangle {
+                width: 64px; height: 25px; border-radius: 7px;
+                background: root.bg_card; border-width: 1px; border-color: root.border_col;
+                TouchArea { clicked => { root.cycle_theme(); } }
+                Text {
+                    text: root.theme_name; font-size: 8px; font-weight: 700;
+                    color: root.text_main; horizontal-alignment: center; vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+            Rectangle {
+                width: 92px; height: 25px; border-radius: 7px;
+                background: root.bg_card; border-width: 1px; border-color: root.border_col;
+                TouchArea { clicked => { root.feeds_open = true; } }
+                Text {
+                    text: "Providers"; font-size: 9.5px; font-weight: 700; color: root.text_main;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+            }
+            Rectangle {
+                width: 44px; height: 25px; border-radius: 7px;
+                background: root.bg_card; border-width: 1px; border-color: root.border_col;
+                TouchArea { clicked => { root.sync_now(); } }
+                Text {
+                    text: "Sync"; font-size: 9.5px; font-weight: 700; color: root.text_main;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+            }
+        }
+
+        if root.view_mode == 0 : Rectangle {
+            vertical-stretch: 1;
+            border-radius: 12px;
+            background: root.bg_card;
+            border-width: 1px;
+            border-color: root.border_col;
+            clip: true;
+
+            VerticalLayout {
+                spacing: 0;
+
+                // Sticky day header.
+                Rectangle {
+                    height: 50px;
+                    background: root.bg_card;
+                    HorizontalLayout {
+                        Rectangle { width: root.gutter_width; height: 100%; background: transparent; }
+                        for d in 7 : Rectangle {
+                            horizontal-stretch: 1; height: 100%;
+                            Rectangle { x: 0px; y: 0px; width: 1px; height: 100%; background: root.border_col; opacity: 0.55; }
+                            TouchArea {
+                                clicked => {
+                                    root.modal_editing_id = -1;
+                                    root.modal_title = "";
+                                    root.modal_date = root.week_days[d].date_ymd;
+                                    root.modal_time = "09:00";
+                                    root.modal_category = "Personal";
+                                    root.new_event_open = true;
+                                }
+                            }
+                            HorizontalLayout {
+                                alignment: center;
+                                spacing: 4px;
+                                Text {
+                                    text: root.week_days[d].weekday;
+                                    font-size: 10px; font-weight: 700; color: root.text_sub;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    width: 28px; height: 22px; border-radius: 11px;
+                                    background: root.week_days[d].is_today ? root.terracotta : transparent;
+                                    Text {
+                                        text: root.week_days[d].day_num;
+                                        font-size: 12.5px; font-weight: 700;
+                                        color: root.week_days[d].is_today ? #FFFFFF : root.text_main;
+                                        horizontal-alignment: center; vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle { height: 1px; background: root.border_col; }
+
+                // Sticky All day row.
+                Rectangle {
+                    height: 78px;
+                    background: root.all_day_bg;
+                    HorizontalLayout {
+                        Rectangle {
+                            width: root.gutter_width; height: 100%; background: transparent;
+                            Text {
+                                x: 0px; y: 5px; width: root.gutter_width - 5px; height: 15px;
+                                text: "All day"; font-size: 9px; font-weight: 700; color: root.text_sub;
+                                horizontal-alignment: right;
+                            }
+                        }
+                        for d in 7 : Rectangle {
+                            horizontal-stretch: 1; height: 100%;
+                            Rectangle { x: 0px; y: 0px; width: 1px; height: 100%; background: root.border_col; opacity: 0.55; }
+                            TouchArea {
+                                clicked => {
+                                    root.modal_editing_id = -1;
+                                    root.modal_title = "";
+                                    root.modal_date = root.week_days[d].date_ymd;
+                                    root.modal_time = "All Day";
+                                    root.modal_category = "Personal";
+                                    root.new_event_open = true;
+                                }
+                            }
+                            Rectangle {
+                                width: parent.width;
+                                height: parent.height;
+                                background: transparent;
+                                for a in root.all_day_items : Rectangle {
+                                    visible: a.day_index == d;
+                                    x: 3px;
+                                    y: 3px + a.slot * 22px;
+                                    width: parent.width - 6px;
+                                    height: 20px;
+                                    border-radius: 10px;
+                                    background: root.bg_cream;
+                                    border-width: 1px;
+                                    border-color: root.border_col;
+                                    clip: true;
+                                    Rectangle { x: 0px; y: 0px; width: 3px; height: 100%; background: a.color; }
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.detail_id = a.id;
+                                            root.detail_title = a.title;
+                                            root.detail_date = a.date_ymd;
+                                            root.detail_time = a.time_label;
+                                            root.detail_category = a.category;
+                                            root.detail_local = a.is_local;
+                                            root.detail_open = true;
                                         }
                                     }
-                                    if ev.is_local : Rectangle {
-                                        width: 20px; height: 20px; y: 3px; border-radius: 5px;
-                                        TouchArea { clicked => { root.delete_event(ev.id); } }
-                                        Text { text: "x"; font-size: 10px; font-weight: 700; color: root.text_sub; horizontal-alignment: center; vertical-alignment: center; }
+                                    Text {
+                                        x: 7px; width: parent.width - 9px; height: parent.height;
+                                        text: a.title; font-size: 9px; font-weight: 600;
+                                        color: root.text_main; vertical-alignment: center; overflow: elide;
+                                    }
+                                }
+                                if root.week_days[d].all_day_more != "" : Text {
+                                    x: 3px; y: 49px; height: 14px;
+                                    width: parent.width - 6px;
+                                    text: root.week_days[d].all_day_more;
+                                    font-size: 8.5px; font-weight: 700; color: root.text_sub;
+                                    horizontal-alignment: left;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle { height: 1px; background: root.border_col; }
+
+                // Hourly grid scrolls; header and All day stay fixed.
+                Flickable {
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    content-height: root.hours.length * root.hour_height;
+
+                    Rectangle {
+                        width: parent.width;
+                        height: root.hours.length * root.hour_height;
+                        background: root.bg_cream;
+
+                        for h in root.hours : Rectangle {
+                            x: root.gutter_width;
+                            y: (h.minutes - 420) * root.hour_height / 60;
+                            width: parent.width - root.gutter_width;
+                            height: 1px;
+                            background: root.border_col;
+                            opacity: 0.5;
+                        }
+
+                        HorizontalLayout {
+                            width: parent.width;
+                            height: parent.height;
+
+                            Rectangle {
+                                width: root.gutter_width;
+                                height: parent.height;
+                                background: transparent;
+                                for h in root.hours : Text {
+                                    x: 0px;
+                                    y: max(0px, (h.minutes - 420) * root.hour_height / 60 - 7px);
+                                    width: root.gutter_width - 6px;
+                                    height: 14px;
+                                    text: h.label;
+                                    font-size: 9px;
+                                    color: root.text_sub;
+                                    horizontal-alignment: right;
+                                    vertical-alignment: top;
+                                }
+                            }
+
+                            for d in 7 : Rectangle {
+                                horizontal-stretch: 1;
+                                height: parent.height;
+                                clip: true;
+                                background: root.week_days[d].is_today ? root.today_tint : transparent;
+                                Rectangle { x: 0px; y: 0px; width: 1px; height: 100%; background: root.border_col; opacity: 0.55; }
+
+                                TouchArea {
+                                    clicked => {
+                                        root.week_slot_clicked(root.week_days[d].date_ymd, self.mouse-y / 1px);
+                                    }
+                                }
+
+                                for ev in root.timed_events : Rectangle {
+                                    visible: ev.day_index == d;
+                                    x: 3px + ev.column * ((parent.width - 6px) / ev.column_count);
+                                    width: max(0px, (parent.width - 6px) / ev.column_count - 2px);
+                                    y: (ev.start_minutes - 420) * root.hour_height / 60;
+                                    height: max(22px, ev.duration_minutes * root.hour_height / 60);
+                                    border-radius: 5px;
+                                    background: root.event_bg;
+                                    border-width: 1px;
+                                    border-color: root.event_border;
+                                    clip: true;
+
+                                    Rectangle { x: 0px; y: 0px; width: 3px; height: 100%; background: ev.color; }
+                                    TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.detail_id = ev.id;
+                                            root.detail_title = ev.title;
+                                            root.detail_date = ev.date_ymd;
+                                            root.detail_time = ev.time_label;
+                                            root.detail_category = ev.category;
+                                            root.detail_local = ev.is_local;
+                                            root.detail_open = true;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        x: 7px; y: 2px;
+                                        width: parent.width - 9px;
+                                        height: parent.height - 4px;
+                                        spacing: 1px;
+                                        if ev.duration_minutes < 30 : Text {
+                                            text: ev.time_label + "  " + ev.title;
+                                            font-size: 8px; font-weight: 600; color: root.text_main;
+                                            overflow: elide;
+                                        }
+                                        if ev.duration_minutes >= 30 : Text {
+                                            text: ev.title;
+                                            font-size: 9.5px; font-weight: 700; color: root.text_main;
+                                            overflow: elide;
+                                        }
+                                        if ev.duration_minutes >= 30 : Text {
+                                            text: ev.time_label;
+                                            font-size: 8px; color: root.text_sub;
+                                            overflow: elide;
+                                        }
+                                    }
+                                }
+
+                                if root.week_days[d].is_today && root.current_time_minutes >= 420 && root.current_time_minutes < 1380 : Rectangle {
+                                    x: 0px;
+                                    y: (root.current_time_minutes - 420) * root.hour_height / 60;
+                                    width: 100%;
+                                    height: 1.5px;
+                                    background: #C8583E;
+                                    Rectangle {
+                                        x: 1px; y: -2px;
+                                        width: 5px; height: 5px; border-radius: 2.5px;
+                                        background: #C8583E;
                                     }
                                 }
                             }
@@ -160,133 +472,214 @@ export component CalendarView inherits Rectangle {
                     }
                 }
             }
-
-            Rectangle {
-                height: 70px; border-radius: 12px; background: root.bg_card; border-width: 1px; border-color: root.border_col; clip: true;
-                VerticalLayout {
-                    padding: 10px; spacing: 4px;
-                    Text { text: "Yesterday (" + root.yesterday_events.length + ")"; font-size: 11px; font-weight: 700; color: root.text_sub; }
-                    if root.yesterday_events.length > 0 : Text { text: root.yesterday_events[0].start_time + " — " + root.yesterday_events[0].title; font-size: 11px; color: root.text_main; overflow: elide; }
-                    if root.yesterday_events.length == 0 : Text { text: "Clear day"; font-size: 10px; color: root.text_sub; }
-                }
-            }
         }
 
-        // RIGHT MAIN MONTH GRID
-        Rectangle {
-            horizontal-stretch: 1; border-radius: 12px; background: root.bg_card; border-width: 1px; border-color: root.border_col;
+        if root.view_mode == 1 : Rectangle {
+            vertical-stretch: 1;
+            border-radius: 12px;
+            background: root.bg_card;
+            border-width: 1px;
+            border-color: root.border_col;
+            clip: true;
+
             VerticalLayout {
-                padding: 14px; spacing: 10px;
+                padding: 12px;
+                spacing: 5px;
 
                 HorizontalLayout {
-                    alignment: space-between;
-                    HorizontalLayout {
-                        spacing: 8px;
-                        Text { text: root.month_title; font-size: 18px; font-weight: 700; color: root.text_main; vertical-alignment: center; }
-                        Rectangle {
-                            height: 28px; border-radius: 7px; background: root.bg_stage; border-width: 1px; border-color: root.border_col;
-                            TouchArea { clicked => { root.jump_today(); } }
-                            HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Today"; font-size: 11px; font-weight: 700; color: root.text_main; vertical-alignment: center; } }
-                        }
-                        Text { text: root.sync_status; font-size: 10px; color: root.text_sub; vertical-alignment: center; overflow: elide; }
-                    }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        Rectangle {
-                            height: 30px; border-radius: 8px; background: root.bg_stage; border-width: 1px; border-color: root.border_col;
-                            TouchArea { clicked => { root.cycle_theme(); } }
-                            HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Theme: " + root.theme_name; font-size: 11px; font-weight: 700; color: root.text_main; vertical-alignment: center; } }
-                        }
-                        Rectangle {
-                            height: 30px; border-radius: 8px; background: root.bg_stage; border-width: 1px; border-color: root.border_col;
-                            TouchArea { clicked => { root.show_feeds = true; } }
-                            HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Providers & Canvas"; font-size: 11px; font-weight: 700; color: root.accent; vertical-alignment: center; } }
-                        }
-                        Rectangle {
-                            height: 30px; border-radius: 8px; background: root.bg_stage; border-width: 1px; border-color: root.border_col;
-                            TouchArea { clicked => { root.sync_now(); } }
-                            HorizontalLayout { padding-left: 10px; padding-right: 10px; Text { text: "Sync"; font-size: 11px; font-weight: 700; color: root.text_main; vertical-alignment: center; } }
-                        }
-                        Rectangle {
-                            height: 30px; border-radius: 15px; background: root.accent;
-                            TouchArea { clicked => { root.modal_date = root.selected_date; root.show_new_event = true; } }
-                            HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "+ New Event"; font-size: 11px; font-weight: 700; color: #FFFFFF; vertical-alignment: center; } }
-                        }
+                    horizontal-stretch: 1;
+                    spacing: 5px;
+                    for wd in ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] : Text {
+                        horizontal-stretch: 1;
+                        text: wd; font-size: 9.5px; font-weight: 700; color: root.text_sub;
+                        horizontal-alignment: center;
                     }
                 }
 
-                HorizontalLayout {
-                    spacing: 4px;
-                    for wd in ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] : Text {
-                        horizontal-stretch: 1; text: wd; font-size: 11px; font-weight: 700; color: root.text_sub; horizontal-alignment: center;
-                    }
-                }
+                Flickable {
+                    vertical-stretch: 1;
+                    content-width: self.width;
+                    content-height: max(648px, self.height);
 
-                VerticalLayout {
-                    vertical-stretch: 1; spacing: 4px;
-                    for wk in [0, 1, 2, 3, 4, 5] : HorizontalLayout {
-                        vertical-stretch: 1; spacing: 4px;
-                        for dy in [0, 1, 2, 3, 4, 5, 6] : Rectangle {
-                            horizontal-stretch: 1; border-radius: 8px;
-                            background: root.days[wk * 7 + dy].is_selected ? (root.dark_mode ? #243352 : #EFF6FF)
-                                      : root.days[wk * 7 + dy].in_month ? root.bg_card : root.bg_stage;
-                            border-width: root.days[wk * 7 + dy].is_today || root.days[wk * 7 + dy].is_selected ? 1.5px : 1px;
-                            border-color: root.days[wk * 7 + dy].is_today ? root.accent : root.border_col;
-                            clip: true;
+                    Rectangle {
+                        width: parent.width;
+                        height: max(648px, parent.height);
+                        background: transparent;
+                        HorizontalLayout {
+                            width: parent.width;
+                            height: parent.height;
+                            spacing: 5px;
+                            for dy in [0, 1, 2, 3, 4, 5, 6] : VerticalLayout {
+                                width: (parent.width - 30px) / 7;
+                                height: parent.height;
+                                spacing: 5px;
+                                for wk in [0, 1, 2, 3, 4, 5] : Rectangle {
+                                    width: parent.width;
+                                    height: (parent.height - 25px) / 6;
+                        border-radius: 8px;
+                        background: root.days[wk * 7 + dy].is_selected ? root.today_tint
+                                  : root.days[wk * 7 + dy].in_month ? root.bg_cream : root.bg_stage;
+                        border-width: root.days[wk * 7 + dy].is_today || root.days[wk * 7 + dy].is_selected ? 1.5px : 1px;
+                        border-color: root.days[wk * 7 + dy].is_today ? root.terracotta : root.border_col;
+                        clip: true;
 
-                            TouchArea {
-                                clicked => { root.select_date(root.days[wk * 7 + dy].date_ymd); }
-                                double-clicked => {
-                                    root.select_date(root.days[wk * 7 + dy].date_ymd);
-                                    root.modal_date = root.days[wk * 7 + dy].date_ymd;
-                                    root.show_new_event = true;
+                        TouchArea {
+                            clicked => { root.select_date(root.days[wk * 7 + dy].date_ymd); }
+                            double-clicked => {
+                                root.modal_editing_id = -1;
+                                root.modal_title = "";
+                                root.modal_date = root.days[wk * 7 + dy].date_ymd;
+                                root.modal_time = "09:00";
+                                root.modal_category = "Personal";
+                                root.new_event_open = true;
+                            }
+                        }
+
+                        VerticalLayout {
+                            padding: 5px;
+                            spacing: 3px;
+                            HorizontalLayout {
+                                Rectangle {
+                                    width: 25px; height: 20px; border-radius: 10px;
+                                    background: root.days[wk * 7 + dy].is_today ? root.terracotta : transparent;
+                                    Text {
+                                        text: root.days[wk * 7 + dy].day_num;
+                                        font-size: 10px; font-weight: 700;
+                                        color: root.days[wk * 7 + dy].is_today ? #FFFFFF
+                                             : root.days[wk * 7 + dy].in_month ? root.text_main : root.text_sub;
+                                        horizontal-alignment: center; vertical-alignment: center;
+                                    }
                                 }
                             }
-
-                            VerticalLayout {
-                                padding: 5px; spacing: 3px;
+                            if root.days[wk * 7 + dy].ev1_title != "" : Rectangle {
+                                height: 16px; border-radius: 4px; background: root.bg_card;
+                                border-width: 1px; border-color: root.border_col;
+                                Rectangle { x: 0px; y: 0px; width: 3px; height: 100%; background: root.days[wk * 7 + dy].ev1_color; }
                                 Text {
-                                    text: root.days[wk * 7 + dy].day_num; font-size: 11px;
-                                    font-weight: root.days[wk * 7 + dy].is_today ? 700 : 600;
-                                    color: root.days[wk * 7 + dy].is_today ? root.accent
-                                         : root.days[wk * 7 + dy].in_month ? root.text_main : root.text_sub;
+                                    x: 7px; width: parent.width - 9px; height: parent.height;
+                                    text: root.days[wk * 7 + dy].ev1_title;
+                                    font-size: 8.5px; color: root.text_main;
+                                    vertical-alignment: center; overflow: elide;
                                 }
-                                if root.days[wk * 7 + dy].ev1_title != "" : Rectangle {
-                                    height: 16px; border-radius: 4px; background: root.days[wk * 7 + dy].ev1_color;
-                                    Text { x: 4px; width: parent.width - 8px; height: parent.height; text: root.days[wk * 7 + dy].ev1_title; font-size: 9px; font-weight: 700; color: #FFFFFF; vertical-alignment: center; overflow: elide; }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.detail_id = root.days[wk * 7 + dy].ev1_id;
+                                        root.detail_title = root.days[wk * 7 + dy].ev1_title;
+                                        root.detail_date = root.days[wk * 7 + dy].date_ymd;
+                                        root.detail_time = root.days[wk * 7 + dy].ev1_time;
+                                        root.detail_category = root.days[wk * 7 + dy].ev1_category;
+                                        root.detail_local = root.days[wk * 7 + dy].ev1_local;
+                                        root.detail_open = true;
+                                    }
                                 }
-                                if root.days[wk * 7 + dy].ev2_title != "" : Rectangle {
-                                    height: 16px; border-radius: 4px; background: root.days[wk * 7 + dy].ev2_color;
-                                    Text { x: 4px; width: parent.width - 8px; height: parent.height; text: root.days[wk * 7 + dy].ev2_title; font-size: 9px; font-weight: 700; color: #FFFFFF; vertical-alignment: center; overflow: elide; }
+                            }
+                            if root.days[wk * 7 + dy].ev2_title != "" : Rectangle {
+                                height: 16px; border-radius: 4px; background: root.bg_card;
+                                border-width: 1px; border-color: root.border_col;
+                                Rectangle { x: 0px; y: 0px; width: 3px; height: 100%; background: root.days[wk * 7 + dy].ev2_color; }
+                                Text {
+                                    x: 7px; width: parent.width - 9px; height: parent.height;
+                                    text: root.days[wk * 7 + dy].ev2_title;
+                                    font-size: 8.5px; color: root.text_main;
+                                    vertical-alignment: center; overflow: elide;
                                 }
-                                if root.days[wk * 7 + dy].ev3_title != "" : Rectangle {
-                                    height: 16px; border-radius: 4px; background: root.days[wk * 7 + dy].ev3_color;
-                                    Text { x: 4px; width: parent.width - 8px; height: parent.height; text: root.days[wk * 7 + dy].ev3_title; font-size: 9px; font-weight: 700; color: #FFFFFF; vertical-alignment: center; overflow: elide; }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.detail_id = root.days[wk * 7 + dy].ev2_id;
+                                        root.detail_title = root.days[wk * 7 + dy].ev2_title;
+                                        root.detail_date = root.days[wk * 7 + dy].date_ymd;
+                                        root.detail_time = root.days[wk * 7 + dy].ev2_time;
+                                        root.detail_category = root.days[wk * 7 + dy].ev2_category;
+                                        root.detail_local = root.days[wk * 7 + dy].ev2_local;
+                                        root.detail_open = true;
+                                    }
                                 }
-                                if root.days[wk * 7 + dy].more_text != "" : Text {
-                                    text: root.days[wk * 7 + dy].more_text; font-size: 9px; font-weight: 700; color: root.text_sub;
+                            }
+                            if root.days[wk * 7 + dy].ev3_title != "" : Rectangle {
+                                height: 16px; border-radius: 4px; background: root.bg_card;
+                                border-width: 1px; border-color: root.border_col;
+                                Rectangle { x: 0px; y: 0px; width: 3px; height: 100%; background: root.days[wk * 7 + dy].ev3_color; }
+                                Text {
+                                    x: 7px; width: parent.width - 9px; height: parent.height;
+                                    text: root.days[wk * 7 + dy].ev3_title;
+                                    font-size: 8.5px; color: root.text_main;
+                                    vertical-alignment: center; overflow: elide;
                                 }
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.detail_id = root.days[wk * 7 + dy].ev3_id;
+                                        root.detail_title = root.days[wk * 7 + dy].ev3_title;
+                                        root.detail_date = root.days[wk * 7 + dy].date_ymd;
+                                        root.detail_time = root.days[wk * 7 + dy].ev3_time;
+                                        root.detail_category = root.days[wk * 7 + dy].ev3_category;
+                                        root.detail_local = root.days[wk * 7 + dy].ev3_local;
+                                        root.detail_open = true;
+                                    }
+                                }
+                            }
+                            if root.days[wk * 7 + dy].more_text != "" : Text {
+                                text: root.days[wk * 7 + dy].more_text;
+                                font-size: 8px; font-weight: 700; color: root.text_sub;
                             }
                         }
                     }
+                    }
+                                    }
+                    }
+                }
+                }
                 }
             }
+
+    if root.detail_open : CalendarEventModal {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        event_title: root.detail_title;
+        event_date: root.detail_date;
+        event_time: root.detail_time;
+        event_category: root.detail_category;
+        can_edit: root.detail_local && root.detail_id > 0;
+        can_delete: root.detail_id > 0;
+        close_modal => { root.detail_open = false; }
+        delete_event => { root.delete_event(root.detail_id); root.detail_open = false; }
+        edit_event => {
+            root.detail_open = false;
+            root.modal_editing_id = root.detail_id;
+            root.modal_title = root.detail_title;
+            root.modal_date = root.detail_date;
+            root.modal_time = root.detail_time == "All day" ? "All Day" : root.detail_time;
+            root.modal_category = root.detail_category;
+            root.new_event_open = true;
         }
     }
 
-    if root.show_new_event : NewEventModal {
+    if root.new_event_open : NewEventModal {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
+        default_title: root.modal_title;
         default_date: root.modal_date;
-        submit_event(t, d, tm, c) => { root.add_event(t, d, tm, c); }
-        close_modal => { root.show_new_event = false; }
+        default_time: root.modal_time;
+        default_category: root.modal_category;
+        editing: root.modal_editing_id >= 0;
+        save_event(t, d, tm, c) => {
+            if root.modal_editing_id >= 0 {
+                root.update_event(root.modal_editing_id, t, d, tm, c);
+            } else {
+                root.add_event(t, d, tm, c);
+            }
+            root.new_event_open = false;
+        }
+        close_modal => { root.new_event_open = false; }
     }
 
-    if root.show_feeds : CalendarFeedsModal {
+    if root.feeds_open : CalendarFeedsModal {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
-        sync_status: root.sync_status; feeds: root.feeds;
+        sync_status: root.sync_status;
+        feeds: root.feeds;
         add_feed(p, l, u) => { root.add_feed(p, l, u); }
         delete_feed(id) => { root.delete_feed(id); }
         sync_now => { root.sync_now(); }
-        close_modal => { root.show_feeds = false; }
+        close_modal => { root.feeds_open = false; }
     }
 }

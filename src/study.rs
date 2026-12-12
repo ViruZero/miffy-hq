@@ -74,7 +74,11 @@ impl StudyController {
         }
     }
 
-    pub fn shutdown(&mut self) { self.audio.lock().unwrap().shutdown(); }
+    /// Stop the audio host. Any unsaved focus time (10s or more) is kept in the DB first.
+    pub fn shutdown(&mut self) {
+        self.save_current_session();
+        self.audio.lock().unwrap().shutdown();
+    }
 
     pub fn reload_themes(&mut self) {
         self.bg_cache.clear();

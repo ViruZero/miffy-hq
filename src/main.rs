@@ -13,7 +13,7 @@ mod gpu_amd;
 mod hermes_manager;
 mod holidays;
 mod notebook;
-mod splash;
+mod splash_audio;
 mod sprites;
 mod sticky_wall;
 mod studio;
@@ -21,6 +21,7 @@ mod study;
 mod sysmon;
 mod task_mgr;
 mod tasks;
+mod updater;
 mod window;
 mod workers;
 
@@ -30,7 +31,7 @@ use app_state::{
     set_log_filter, step_diorama_and_apply, to_slint_chat, trigger_bot_greet, SharedBotUiState,
 };
 use calendar::CalendarController;
-use chrono::Local;
+use chrono::{Local, Timelike};
 use config::{AgentConfig, MAX_AGENTS};
 use hermes_manager::HermesManager;
 use notebook::NotebookController;
@@ -102,12 +103,50 @@ fn dispatch_workspace_actions(u: &MainWindow, actions: Vec<assistant::WorkspaceA
             assistant::WorkspaceAction::AddExam { title, date_ymd, course } => u.invoke_tasks_add_exam(title.into(), date_ymd.into(), course.into()),
             assistant::WorkspaceAction::AddEvent { title, date_ymd, time, category } => u.invoke_cal_add_event(title.into(), date_ymd.into(), time.into(), category.into()),
             assistant::WorkspaceAction::StartTimer { mode } => { u.invoke_study_set_mode(mode.into()); u.invoke_study_toggle_run(); }
-            assistant::WorkspaceAction::AddSticky { .. } => u.invoke_sticky_add_card(),
+            assistant::WorkspaceAction::AddSticky { title, item1, item2 } => u.invoke_sticky_add_card_with(title.into(), item1.into(), item2.into()),
+        }
+    }
+}
+
+fn ensure_working_directory() {
+    // A login launch starts in an arbitrary directory (usually System32), and
+    // the app uses relative assets/ and data/ paths. Keep the dev cwd when the
+    // assets are already here; otherwise run from the executable's folder.
+    let has_local_assets = std::env::current_dir()
+        .map(|dir| dir.join("assets").join("splash_frames").is_dir())
+        .unwrap_or(false);
+    if has_local_assets {
+        return;
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(dir) = exe.parent() {
+            let _ = std::env::set_current_dir(dir);
         }
     }
 }
 
 fn main() {
+    ensure_working_directory();
+
+    // The updater runs before any window is created. If it installs a new
+    // binary it relaunches with --skip-update-check and exits the old process.
+    let skip_update_check = std::env::args().any(|arg| arg == "--skip-update-check");
+    let updater_window = if skip_update_check {
+        None
+    } else {
+        match updater::run_prelaunch() {
+            Ok(window) => Some(window),
+            Err(err) => {
+                eprintln!("[updater] {err}");
+                None
+            }
+        }
+    };
+
+    run_app(updater_window);
+}
+
+fn run_app(updater_window: Option<UpdaterWindow>) {
     let data_dir = PathBuf::from("data");
     let config_path = data_dir.join("config.toml");
     let db_path = data_dir.join("hq.db");
@@ -117,7 +156,7 @@ fn main() {
 
     let hermes = {
         let c = cfg.lock().unwrap();
-        HermesManager::new(c.hermes.api_base_url.clone(), c.hermes.idle_sleep_seconds, c.hermes.pin_awake)
+        HermesManager::new(c.hermes.api_base_url.clone(), c.hermes.idle_sleep_seconds, c.hermes.pin_awake, db_path.clone())
     };
 
     let shared_bots = Arc::new(Mutex::new(SharedBotUiState::default()));
@@ -126,7 +165,7 @@ fn main() {
     let sort_mode = Arc::new(Mutex::new("cpu".to_string()));
     let proc_filter = Arc::new(Mutex::new(String::new()));
     let studio_agent_idx = Rc::new(Cell::new(0usize));
-    let splash_progress = Rc::new(Cell::new(0.0f32));
+
     let splash_start = Rc::new(Cell::new(std::time::Instant::now()));
     let splash_frames: Rc<Vec<slint::Image>> = Rc::new({
         let mut paths: Vec<PathBuf> = std::fs::read_dir("assets/splash_frames")
@@ -138,6 +177,9 @@ fn main() {
         paths.into_iter().filter_map(|p| slint::Image::load_from_path(&p).ok()).collect()
     });
 
+    let splash_audio = splash_audio::SplashAudio::new();
+    // Audio starts on the first rendered splash frame, so the track and the video start together.
+    let splash_audio_started = Rc::new(Cell::new(false));
     let study_ctrl = Rc::new(RefCell::new(StudyController::new(db_path.clone(), PathBuf::from("assets"))));
     let cal_ctrl = Rc::new(RefCell::new(CalendarController::new(db_path.clone())));
     let tasks_ctrl = Rc::new(RefCell::new(TasksController::new(db_path.clone())));
@@ -218,13 +260,13 @@ fn main() {
     // Splash & Onboarding Gate callbacks
     ui.on_open_groq_signup(move || { assistant::open_groq_console(); });
     {
-        let (w, sp) = (ui.as_weak(), splash_progress.clone());
-        ui.on_skip_splash(move || { sp.set(1.0); if let Some(u) = w.upgrade() { u.set_splash_active(false); } });
+        let (w, audio) = (ui.as_weak(), splash_audio.clone());
+        ui.on_skip_splash(move || { audio.stop(); if let Some(u) = w.upgrade() { u.set_splash_active(false); } });
     }
     {
-        let (w, st) = (ui.as_weak(), splash_start.clone());
+        let (w, st, started) = (ui.as_weak(), splash_start.clone(), splash_audio_started.clone());
         ui.on_replay_splash(move || {
-            st.set(std::time::Instant::now());
+            st.set(std::time::Instant::now()); started.set(false);
             if let Some(u) = w.upgrade() {
                 u.set_splash_show_video(true);
                 u.set_splash_bloom_progress(0.0);
@@ -617,9 +659,10 @@ fn main() {
     let anim_timer = Timer::default();
     let tick_counter = Rc::new(Cell::new(0u32));
     {
-        let (w, c, ticks, bots, sc, sidx, sp_prog) = (
-            ui.as_weak(), cfg.clone(), tick_counter.clone(), shared_bots.clone(), study_ctrl.clone(), studio_agent_idx.clone(), splash_progress.clone(),
+        let (w, c, ticks, bots, sc, sidx, audio) = (
+            ui.as_weak(), cfg.clone(), tick_counter.clone(), shared_bots.clone(), study_ctrl.clone(), studio_agent_idx.clone(), splash_audio.clone(),
         );
+        let audio_started = splash_audio_started.clone();
         let (st, sf_vec) = (splash_start.clone(), splash_frames.clone());
         anim_timer.start(TimerMode::Repeated, Duration::from_millis(33), move || {
             let t = ticks.get().wrapping_add(1);
@@ -627,6 +670,10 @@ fn main() {
             let Some(u) = w.upgrade() else { return; };
 
             if u.get_splash_active() {
+                if !audio_started.get() {
+                    audio_started.set(true);
+                    if !sf_vec.is_empty() { audio.play(); }
+                }
                 let total = sf_vec.len();
                 if total == 0 {
                     u.set_splash_active(false);
@@ -657,14 +704,19 @@ fn main() {
                         u.set_splash_cream_opacity((1.0 - eased_out * 1.25).clamp(0.0, 1.0));
                         u.set_splash_reveal_progress(eased_out);
                     } else {
-                        u.set_splash_active(false);
+                        u.set_splash_active(false); audio.stop();
                     }
                 }
             }
 
             let mut theme_flipped = false;
             if t % 30 == 0 {
-                u.set_clock_text(SharedString::from(Local::now().format("%I:%M %p").to_string()));
+                let now = Local::now();
+                u.set_clock_text(SharedString::from(now.format("%I:%M %p").to_string()));
+                let now_minutes = now.hour() as i32 * 60 + now.minute() as i32;
+                if u.get_cal_current_time_minutes() != now_minutes {
+                    u.set_cal_current_time_minutes(now_minutes);
+                }
                 { let mut study = sc.borrow_mut(); if study.tick_second() { study.apply_to_ui(&u); } }
                 let g = c.lock().unwrap();
                 if g.theme.auto_switch {
@@ -685,8 +737,16 @@ fn main() {
         });
     }
 
+    // The updater stays on screen while the splash frames and controllers
+    // load. Start the splash clock and swap windows at the last moment so the
+    // first splash frame is visible immediately.
+    splash_start.set(std::time::Instant::now());
+    if let Some(updater) = updater_window {
+        let _ = updater.hide();
+    }
     let _ = ui.run();
     study_ctrl.borrow_mut().shutdown();
+    splash_audio.stop();
     hermes.shutdown_on_exit();
 }
 

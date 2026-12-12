@@ -1,4 +1,4 @@
-﻿import { BotItem, PackRow, AgentCardItem, LogEntry, ProcessItem, SoundscapeItem, CalDayCell, CalEventItem, CalFeedItem, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem } from "types.slint";
+﻿import { BotItem, PackRow, AgentCardItem, LogEntry, ProcessItem, SoundscapeItem, CalDayCell, CalFeedItem, CalWeekDay, CalAllDayItem, CalTimedEvent, CalHourLabel, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem } from "types.slint";
 import { TopBar } from "top_bar.slint";
 import { LeftSidebar } from "left_sidebar.slint";
 import { RoomCard } from "room_card.slint";
@@ -16,8 +16,10 @@ import { OnboardingModal } from "onboarding_modal.slint";
 import { ConnectionsWizardModal } from "connections_wizard.slint";
 import { SplashScreen } from "splash_screen.slint";
 import { WelcomeGate } from "welcome_gate.slint";
+import { UpdaterWindow } from "updater_screen.slint";
 
-export { BotItem, PackRow, AgentCardItem, LogEntry, ProcessItem, SoundscapeItem, CalDayCell, CalEventItem, CalFeedItem, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem }
+export { BotItem, PackRow, AgentCardItem, LogEntry, ProcessItem, SoundscapeItem, CalDayCell, CalFeedItem, CalWeekDay, CalAllDayItem, CalTimedEvent, CalHourLabel, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem }
+export { UpdaterWindow }
 
 export component MainWindow inherits Window {
     title: "Miffy HQ";
@@ -58,6 +60,7 @@ export component MainWindow inherits Window {
     in-out property <image> splash_walk1;
     in-out property <image> splash_walk2;
     icon: root.app_icon;
+    forward-focus: shortcuts;
     preferred-width: 1400px; preferred-height: 860px; min-width: 960px; min-height: 620px;
 
     in-out property <bool> is_night: false;
@@ -153,14 +156,25 @@ export component MainWindow inherits Window {
     in-out property <string> cal_theme_name: "Warm Cream";
     in-out property <string> cal_month_title: "December 2026";
     in-out property <string> cal_selected_date: "2026-12-08";
-    in-out property <string> cal_selected_label: "Tue, Dec 08";
     in-out property <string> cal_category_filter: "All";
     in-out property <string> cal_sync_status: "";
     in-out property <int> cal_today_count: 0;
+    in-out property <int> cal_view_mode: 0;
     in-out property <[CalDayCell]> cal_days: [];
-    in-out property <[CalEventItem]> cal_selected_events: [];
-    in-out property <[CalEventItem]> cal_yesterday_events: [];
     in-out property <[CalFeedItem]> cal_feeds: [];
+    in-out property <[CalWeekDay]> cal_week_days: [];
+    in-out property <[CalAllDayItem]> cal_all_day: [];
+    in-out property <[CalTimedEvent]> cal_timed: [];
+    in-out property <[CalHourLabel]> cal_hours: [];
+    in-out property <int> cal_current_time_minutes: 0;
+    in-out property <bool> cal_new_event_open: false;
+    in-out property <bool> cal_detail_open: false;
+    in-out property <bool> cal_feeds_open: false;
+    in-out property <string> cal_modal_date: "2026-12-08";
+    in-out property <string> cal_modal_time: "09:00";
+    in-out property <string> cal_modal_title: "";
+    in-out property <string> cal_modal_category: "Personal";
+    in-out property <int> cal_modal_editing_id: -1;
 
     // Tasks & Exam Radar
     in-out property <string> tasks_filter: "all";
@@ -276,7 +290,10 @@ export component MainWindow inherits Window {
     callback cal_select_date(string);
     callback cal_set_filter(string);
     callback cal_cycle_theme();
+    callback cal_set_view(int);
+    callback cal_week_slot_clicked(string, float);
     callback cal_add_event(string, string, string, string);
+    callback cal_update_event(int, string, string, string, string);
     callback cal_delete_event(int);
     callback cal_add_feed(string, string, string);
     callback cal_delete_feed(int);
@@ -294,6 +311,7 @@ export component MainWindow inherits Window {
     callback sticky_set_color(int);
     callback sticky_toggle_connect();
     callback sticky_add_card();
+    callback sticky_add_card_with(string, string, string);
     callback sticky_move_card(int, float, float);
     callback sticky_commit_pos(int);
     callback sticky_update_card(int, string, string, string, string, int);
@@ -311,6 +329,45 @@ export component MainWindow inherits Window {
     property <color> accent_col: root.is_night ? #E89B4C : #7FA384;
 
     background: root.bg_primary;
+
+    // Global keyboard shortcuts. Escape skips the splash and closes the top-most overlay.
+    shortcuts := FocusScope {
+        width: 100%;
+        height: 100%;
+        capture-key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                if (root.splash_active) {
+                    root.skip_splash();
+                    EventResult.accept
+                } else if (root.cal_new_event_open) {
+                    root.cal_new_event_open = false;
+                    EventResult.accept
+                } else if (root.cal_detail_open) {
+                    root.cal_detail_open = false;
+                    EventResult.accept
+                } else if (root.cal_feeds_open) {
+                    root.cal_feeds_open = false;
+                    EventResult.accept
+                } else if (root.onboarding_open) {
+                    root.onboarding_open = false;
+                    EventResult.accept
+                } else if (root.wizard_open) {
+                    root.wizard_open = false;
+                    EventResult.accept
+                } else if (root.sidebar_open) {
+                    root.sidebar_open = false;
+                    EventResult.accept
+                } else if (root.drawer_open) {
+                    root.drawer_open = false;
+                    EventResult.accept
+                } else {
+                    EventResult.reject
+                }
+            } else {
+                EventResult.reject
+            }
+        }
+    }
 
     VerticalLayout {
         padding: 12px; spacing: 10px;
@@ -546,13 +603,24 @@ export component MainWindow inherits Window {
             vertical-stretch: 1; is_night: root.is_night;
             theme_idx: root.cal_theme_idx; theme_name: root.cal_theme_name;
             month_title: root.cal_month_title; selected_date: root.cal_selected_date;
-            selected_label: root.cal_selected_label; category_filter: root.cal_category_filter;
+            category_filter: root.cal_category_filter;
             sync_status: root.cal_sync_status; days: root.cal_days;
-            selected_events: root.cal_selected_events; yesterday_events: root.cal_yesterday_events;
             feeds: root.cal_feeds;
+            view_mode: root.cal_view_mode; week_days: root.cal_week_days;
+            all_day_items: root.cal_all_day; timed_events: root.cal_timed;
+            hours: root.cal_hours; current_time_minutes: root.cal_current_time_minutes;
+            new_event_open <=> root.cal_new_event_open;
+            detail_open <=> root.cal_detail_open;
+            feeds_open <=> root.cal_feeds_open;
+            modal_date <=> root.cal_modal_date; modal_time <=> root.cal_modal_time;
+            modal_title <=> root.cal_modal_title; modal_category <=> root.cal_modal_category;
+            modal_editing_id <=> root.cal_modal_editing_id;
             shift_month(d) => { root.cal_shift_month(d); } jump_today => { root.cal_jump_today(); }
             select_date(d) => { root.cal_select_date(d); } set_filter(f) => { root.cal_set_filter(f); }
-            cycle_theme => { root.cal_cycle_theme(); } add_event(t, d, tm, c) => { root.cal_add_event(t, d, tm, c); }
+            cycle_theme => { root.cal_cycle_theme(); } set_view(m) => { root.cal_set_view(m); }
+            week_slot_clicked(d, y) => { root.cal_week_slot_clicked(d, y); }
+            add_event(t, d, tm, c) => { root.cal_add_event(t, d, tm, c); }
+            update_event(id, t, d, tm, c) => { root.cal_update_event(id, t, d, tm, c); }
             delete_event(id) => { root.cal_delete_event(id); } add_feed(p, l, u) => { root.cal_add_feed(p, l, u); }
             delete_feed(id) => { root.cal_delete_feed(id); } sync_now => { root.cal_sync_now(); }
         }

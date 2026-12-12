@@ -166,7 +166,7 @@ pub fn apply_bots_to_ui(ui: &MainWindow, state: &SharedBotUiState, cfg: &AppConf
                     scale_frac: vis.scale_frac, hop_frac: vis.hop_frac, sway_frac: vis.sway_frac,
                     shadow_visible: vis.shadow_visible, shadow_scale: vis.shadow_scale,
                     is_sleeping: vis.is_sleeping, is_working: vis.is_working,
-                    emote_text: SharedString::new(),
+                    emote_text: vis.emote_text.into(),
                     win_x: lay.win_rect.0, win_y: lay.win_rect.1, win_w: lay.win_rect.2, win_h: lay.win_rect.3,
                     lamp_x: lay.lamp_pos.0, lamp_y: lay.lamp_pos.1,
                     mug_x: lay.mug_pos.0, mug_y: lay.mug_pos.1,

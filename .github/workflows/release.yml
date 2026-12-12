@@ -1,0 +1,122 @@
+name: Release Windows installer
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-installer:
+    name: Build Miffy HQ Setup
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Read version
+        id: version
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $refType = "${{ github.ref_type }}"
+          $cargo = (Select-String -Path "Cargo.toml" -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          if ($refType -eq "tag") {
+            # Strict vX.Y.Z only. A loose tag such as v2.0 would otherwise
+            # publish an older binary under a newer tag and cause an update loop.
+            if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') {
+              throw "Release tags must be exactly vX.Y.Z (got $tag). Bump Cargo.toml and tag a matching version."
+            }
+            $version = $Matches[1]
+            if ($version -ne $cargo) {
+              throw "Tag v$version does not match Cargo.toml version $cargo. Bump Cargo.toml before tagging; the updater compares that version."
+            }
+          } else {
+            # Manual branch builds are artifacts only, never releases.
+            $version = $cargo
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          "Installer version: $version"
+
+      - name: Require splash intro for the installer
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "assets\splash_intro.mp4")) {
+            throw "assets/splash_intro.mp4 is missing from the checkout. Commit the file before releasing, or the splash audio will be missing."
+          }
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run tests
+        shell: pwsh
+        run: |
+          cargo test --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build release executable
+        shell: pwsh
+        run: |
+          cargo build --release --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "target\release\miffy-hq.exe")) {
+            throw "target\release\miffy-hq.exe was not produced."
+          }
+
+      - name: Install Inno Setup 6.7.1
+        shell: pwsh
+        run: |
+          choco install innosetup --version=6.7.1 --no-progress -y
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Prepare updater binary
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item "target\release\miffy-hq.exe" "dist\miffy-hq.exe" -Force
+          Get-Item "dist\miffy-hq.exe" | Select-Object Name, Length
+
+      - name: Compile Inno Setup installer
+        shell: pwsh
+        run: |
+          $iscc = Get-ChildItem `
+            "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe", `
+            "$env:ProgramFiles\Inno Setup *\ISCC.exe" `
+            -ErrorAction SilentlyContinue |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $iscc) { throw "ISCC.exe was not found after installing Inno Setup." }
+          Write-Host "Using $iscc"
+
+          New-Item -ItemType Directory -Force dist | Out-Null
+          & $iscc /Qp `
+            "/DMyAppVersion=${{ steps.version.outputs.version }}" `
+            "/DMyAppOutputBase=Miffy-HQ-Setup-v${{ steps.version.outputs.version }}" `
+            "installer\miffy_hq.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Get-ChildItem "dist\Miffy-HQ-Setup-*.exe" | Select-Object Name, Length
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Miffy-HQ-v${{ steps.version.outputs.version }}
+          path: |
+            dist/Miffy-HQ-Setup-v*.exe
+            dist/miffy-hq.exe
+          if-no-files-found: error
+
+      - name: Attach installer and updater binary to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/Miffy-HQ-Setup-v*.exe
+            dist/miffy-hq.exe
+          generate_release_notes: true

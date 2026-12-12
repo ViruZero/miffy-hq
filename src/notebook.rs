@@ -512,17 +512,23 @@ pub fn wire_callbacks(ui: &MainWindow, ctrl: &Rc<RefCell<NotebookController>>, c
         });
     }
     {
-        let (w, nb) = (ui.as_weak(), ctrl.clone());
+        let w = ui.as_weak();
         ui.on_nb_import_file(move || {
-            let (w2, nb_ref) = (w.clone(), nb.clone());
-            // Native file dialog runs quickly and feeds extracted text back onto UI thread
-            if let Some((title, content)) = browse_and_read_source_file() {
-                nb_ref.borrow_mut().add_source(&title, &content);
-                if let Some(u) = w2.upgrade() {
-                    u.set_nb_status(SharedString::from(format!("Imported {}", title)));
-                    nb_ref.borrow_mut().apply_to_ui(&u);
-                }
+            let w2 = w.clone();
+            if let Some(u) = w.upgrade() {
+                u.set_nb_status("Opening file picker...".into());
             }
+            // The native dialog and PDF text extraction can take seconds: keep them off the UI thread
+            // and collect the result through the pending-job queue.
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let picked = browse_and_read_source_file();
+                let _ = tx.send(picked);
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(u) = w2.upgrade() { u.invoke_nb_poll_pending(); }
+                });
+            });
+            PENDING_NB_RX.with(|cell| cell.borrow_mut().push(PendingNbJob::ImportedSource(rx)));
         });
     }
     {
@@ -569,7 +575,7 @@ pub fn wire_callbacks(ui: &MainWindow, ctrl: &Rc<RefCell<NotebookController>>, c
             }
             let context = retrieve_grounded_context(&sources, &q, 6500);
             let snap_cfg = c.lock().unwrap().clone();
-            let (w2, nb2) = (w.clone(), nb.clone());
+            let w2 = w.clone();
             // Keep UI responsive by running HTTP call on worker thread and updating via channel/callback
             let (tx, rx) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
@@ -586,7 +592,6 @@ pub fn wire_callbacks(ui: &MainWindow, ctrl: &Rc<RefCell<NotebookController>>, c
             });
             // Store receiver in thread-local pending queue via callback helper below
             PENDING_NB_RX.with(|cell| cell.borrow_mut().push(PendingNbJob::Chat(rx)));
-            let _ = nb2;
         });
     }
     {
@@ -627,20 +632,30 @@ pub fn wire_callbacks(ui: &MainWindow, ctrl: &Rc<RefCell<NotebookController>>, c
                 g.problem_counter = g.problem_counter.wrapping_add(1);
                 g.problem_counter
             };
-            let prob = generate_verified_problem(template.as_str(), seed);
-            let diag_path = render_problem_png(&prob).unwrap_or_default();
-            nb.borrow_mut().save_note(&prob.title, &prob.body, &prob.solution, &diag_path);
+            let template_str = template.to_string();
             if let Some(u) = w.upgrade() {
                 u.set_nb_show_solution(false);
-                u.set_nb_status("Verified picture problem & diagram generated!".into());
-                nb.borrow_mut().apply_to_ui(&u);
+                u.set_nb_status("Drawing verified problem & diagram...".into());
             }
+            // Python renders the diagram; run it off the UI thread and save the note when it returns.
+            let w2 = w.clone();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let prob = generate_verified_problem(&template_str, seed);
+                let diag_path = render_problem_png(&prob).unwrap_or_default();
+                let _ = tx.send((prob, diag_path));
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(u) = w2.upgrade() { u.invoke_nb_poll_pending(); }
+                });
+            });
+            PENDING_NB_RX.with(|cell| cell.borrow_mut().push(PendingNbJob::PictureProblem(rx)));
         });
     }
     {
         let (w, nb) = (ui.as_weak(), ctrl.clone());
         ui.on_nb_poll_pending(move || {
             let mut updated = false;
+            let mut status: Option<String> = None;
             PENDING_NB_RX.with(|cell| {
                 let mut list = cell.borrow_mut();
                 list.retain(|job| match job {
@@ -651,7 +666,7 @@ pub fn wire_callbacks(ui: &MainWindow, ctrl: &Rc<RefCell<NotebookController>>, c
                             false
                         }
                         Err(std::sync::mpsc::TryRecvError::Empty) => true,
-                        Err(_) => false,
+                        Err(_) => { status = Some("Notebook AI request failed".into()); false }
                     },
                     PendingNbJob::StudioNote(rx) => match rx.try_recv() {
                         Ok((title, body)) => {
@@ -660,14 +675,37 @@ pub fn wire_callbacks(ui: &MainWindow, ctrl: &Rc<RefCell<NotebookController>>, c
                             false
                         }
                         Err(std::sync::mpsc::TryRecvError::Empty) => true,
-                        Err(_) => false,
+                        Err(_) => { status = Some("Studio generation failed".into()); false }
+                    },
+                    PendingNbJob::ImportedSource(rx) => match rx.try_recv() {
+                        Ok(Some((title, content))) => {
+                            nb.borrow_mut().add_source(&title, &content);
+                            status = Some(format!("Imported {}", title));
+                            updated = true;
+                            false
+                        }
+                        Ok(None) => { status = Some("Import cancelled".into()); false }
+                        Err(std::sync::mpsc::TryRecvError::Empty) => true,
+                        Err(_) => { status = Some("Import failed".into()); false }
+                    },
+                    PendingNbJob::PictureProblem(rx) => match rx.try_recv() {
+                        Ok((prob, diag_path)) => {
+                            nb.borrow_mut().save_note(&prob.title, &prob.body, &prob.solution, &diag_path);
+                            status = Some("Verified picture problem & diagram generated!".into());
+                            updated = true;
+                            false
+                        }
+                        Err(std::sync::mpsc::TryRecvError::Empty) => true,
+                        Err(_) => { status = Some("Picture problem failed".into()); false }
                     },
                 });
             });
-            if updated {
-                if let Some(u) = w.upgrade() {
+            if let Some(u) = w.upgrade() {
+                if updated {
                     u.set_nb_status("Ready".into());
                     nb.borrow_mut().apply_to_ui(&u);
+                } else if let Some(msg) = status {
+                    u.set_nb_status(SharedString::from(msg));
                 }
             }
         });
@@ -677,6 +715,8 @@ pub fn wire_callbacks(ui: &MainWindow, ctrl: &Rc<RefCell<NotebookController>>, c
 enum PendingNbJob {
     Chat(std::sync::mpsc::Receiver<String>),
     StudioNote(std::sync::mpsc::Receiver<(String, String)>),
+    ImportedSource(std::sync::mpsc::Receiver<Option<(String, String)>>),
+    PictureProblem(std::sync::mpsc::Receiver<(VerifiedProblem, String)>),
 }
 
 thread_local! {

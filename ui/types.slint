@@ -37,16 +37,50 @@ export struct SoundscapeItem {
 
 export struct CalDayCell {
     date_ymd: string, day_num: string, in_month: bool, is_today: bool, is_selected: bool,
-    has_events: bool,
-    ev1_title: string, ev1_color: color,
-    ev2_title: string, ev2_color: color,
-    ev3_title: string, ev3_color: color,
+    ev1_title: string, ev1_color: color, ev1_id: int, ev1_time: string, ev1_category: string, ev1_local: bool,
+    ev2_title: string, ev2_color: color, ev2_id: int, ev2_time: string, ev2_category: string, ev2_local: bool,
+    ev3_title: string, ev3_color: color, ev3_id: int, ev3_time: string, ev3_category: string, ev3_local: bool,
     more_text: string,
 }
 
-export struct CalEventItem {
-    id: int, title: string, date_ymd: string, start_time: string,
-    category: string, chip_color: color, is_local: bool,
+export struct CalWeekDay {
+    date_ymd: string,
+    weekday: string,
+    day_num: string,
+    is_today: bool,
+    all_day_more: string,
+}
+
+export struct CalAllDayItem {
+    id: int,
+    day_index: int,
+    slot: int,
+    title: string,
+    category: string,
+    color: color,
+    is_local: bool,
+    date_ymd: string,
+    time_label: string,
+}
+
+export struct CalTimedEvent {
+    id: int,
+    day_index: int,
+    start_minutes: int,
+    duration_minutes: int,
+    column: int,
+    column_count: int,
+    title: string,
+    time_label: string,
+    category: string,
+    color: color,
+    is_local: bool,
+    date_ymd: string,
+}
+
+export struct CalHourLabel {
+    minutes: int,
+    label: string,
 }
 
 export struct CalFeedItem {

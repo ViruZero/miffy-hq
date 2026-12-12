@@ -124,14 +124,23 @@ impl StickyController {
     }
 
     pub fn add_card(&mut self, ui: &MainWindow) {
+        self.add_card_with("New Idea", "First step", "", ui);
+    }
+
+    /// Add a card pre-filled by an assistant workspace action, then refresh the board.
+    pub fn add_card_with(&mut self, title: &str, item1: &str, item2: &str, ui: &MainWindow) {
         let count = self.cards_cache.len() as f32;
         let x = 90.0 + ((count * 44.0) % 520.0);
         let y = 80.0 + ((count * 36.0) % 280.0);
+        let clean_title = if title.trim().is_empty() { "New Idea" } else { title.trim() };
         if let Ok(conn) = Connection::open(&self.db_path) {
             let _ = conn.execute(
                 "INSERT INTO sticky_cards (board_id, title, item1, done1, item2, done2, item3, done3, x, y, color_idx)
-                 VALUES (?1, 'New Idea', 'First step', 0, '', 0, '', 0, ?2, ?3, ?4)",
-                params![self.active_board_id, x as f64, y as f64, self.new_color_idx],
+                 VALUES (?1, ?2, ?3, 0, ?4, 0, '', 0, ?5, ?6, ?7)",
+                params![
+                    self.active_board_id, clean_title, item1.trim(), item2.trim(),
+                    x as f64, y as f64, self.new_color_idx
+                ],
             );
         }
         self.reload_from_db();
@@ -304,6 +313,7 @@ pub fn wire_callbacks(ui: &MainWindow, ctrl: &Rc<RefCell<StickyController>>) {
     { let (w, c) = (ui.as_weak(), ctrl.clone()); ui.on_sticky_set_color(move |i| { if let Some(u) = w.upgrade() { c.borrow_mut().set_new_color(i, &u); } }); }
     { let (w, c) = (ui.as_weak(), ctrl.clone()); ui.on_sticky_toggle_connect(move || { if let Some(u) = w.upgrade() { c.borrow_mut().toggle_connect_mode(&u); } }); }
     { let (w, c) = (ui.as_weak(), ctrl.clone()); ui.on_sticky_add_card(move || { if let Some(u) = w.upgrade() { c.borrow_mut().add_card(&u); } }); }
+    { let (w, c) = (ui.as_weak(), ctrl.clone()); ui.on_sticky_add_card_with(move |t, i1, i2| { if let Some(u) = w.upgrade() { c.borrow_mut().add_card_with(t.as_str(), i1.as_str(), i2.as_str(), &u); } }); }
     { let c = ctrl.clone(); ui.on_sticky_move_card(move |id, x, y| { c.borrow_mut().move_card_live(id as i64, x, y); }); }
     { let c = ctrl.clone(); ui.on_sticky_commit_pos(move |id| { c.borrow().commit_card_pos(id as i64); }); }
     { let c = ctrl.clone(); ui.on_sticky_update_card(move |id, t, i1, i2, i3, col| { c.borrow_mut().update_card(id as i64, t.as_str(), i1.as_str(), i2.as_str(), i3.as_str(), col); }); }

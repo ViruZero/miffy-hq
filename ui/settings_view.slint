@@ -523,7 +523,10 @@ export component SettingsView inherits Rectangle {
             }
 
             // TAB 3: SYSTEM, DISPLAY & ART ASSETS
-            if root.active_tab == 3 : VerticalLayout {
+            if root.active_tab == 3 : Flickable {
+                content-height: Math.max(sys_col.preferred-height + 40px, parent.height);
+                sys_col := VerticalLayout {
+                x: 0px; y: 0px; width: parent.width;
                 padding: 20px; spacing: 14px; alignment: start;
                 Text { text: "System & Display"; font-size: 17px; font-weight: 700; color: root.text_main; }
                     Rectangle {
@@ -604,6 +607,7 @@ export component SettingsView inherits Rectangle {
                             }
                         }
                     }
+                }
                 }
             }
         }

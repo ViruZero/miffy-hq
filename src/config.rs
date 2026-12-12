@@ -268,7 +268,19 @@ pub fn save_config(cfg: &AppConfig, path: &Path) {
         let _ = std::fs::create_dir_all(parent);
     }
     if let Ok(raw) = toml::to_string_pretty(cfg) {
-        let _ = std::fs::write(path, raw);
+        write_atomic(path, &raw);
+    }
+}
+
+/// Write through a unique temp file and rename, so a crash never leaves a half-written
+/// config and two threads saving at once never write into the same temp file.
+fn write_atomic(path: &Path, contents: &str) {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SAVE_SEQ: AtomicU64 = AtomicU64::new(0);
+    let seq = SAVE_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = path.with_extension(format!("toml.{}.tmp", seq));
+    if std::fs::write(&tmp, contents).is_ok() && std::fs::rename(&tmp, path).is_err() {
+        let _ = std::fs::remove_file(&tmp);
     }
 }
 

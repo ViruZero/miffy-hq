@@ -1,7 +1,9 @@
-﻿use crate::calendar_sync;
+use crate::calendar_sync;
 use crate::holidays;
-use crate::{CalDayCell, CalEventItem, CalFeedItem, MainWindow};
-use chrono::{Datelike, Duration as ChronoDuration, Local, NaiveDate};
+use crate::{
+    CalAllDayItem, CalDayCell, CalFeedItem, CalHourLabel, CalTimedEvent, CalWeekDay, MainWindow,
+};
+use chrono::{Datelike, Duration as ChronoDuration, Local, NaiveDate, Timelike};
 use rusqlite::{params, Connection};
 use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
@@ -15,6 +17,7 @@ struct DbEvent {
     title: String,
     date_ymd: String,
     start_time: String,
+    end_time: String,
     category: String,
     is_local: bool,
 }
@@ -30,8 +33,10 @@ struct DbFeed {
 
 pub struct CalendarController {
     db_path: PathBuf,
+    view_mode: i32,
     view_year: i32,
     view_month: u32,
+    week_start: NaiveDate,
     selected_date: NaiveDate,
     category_filter: String,
     theme_idx: usize,
@@ -39,6 +44,8 @@ pub struct CalendarController {
 }
 
 const CAL_THEMES: &[&str] = &["Warm Cream", "Classic White", "Matcha", "Soft Rose", "Midnight"];
+const WEEK_START_MINUTES: i32 = 7 * 60;
+const WEEK_END_MINUTES: i32 = 23 * 60;
 
 impl CalendarController {
     pub fn new(db_path: PathBuf) -> Self {
@@ -46,33 +53,72 @@ impl CalendarController {
         let today = Local::now().date_naive();
         Self {
             db_path,
+            view_mode: 0,
             view_year: today.year(),
             view_month: today.month(),
+            week_start: monday_of(today),
             selected_date: today,
             category_filter: "All".to_string(),
             theme_idx: 0,
-            sync_status: "Double-click any date to add an event".to_string(),
+            sync_status: "Click any time slot, or a day, to add an event".to_string(),
         }
     }
 
+    pub fn set_view_mode(&mut self, mode: i32) {
+        let mode = mode.clamp(0, 1);
+        if mode == self.view_mode {
+            return;
+        }
+        if mode == 0 {
+            self.week_start = monday_of(self.selected_date);
+            self.sync_month_to_week();
+        } else {
+            self.view_year = self.selected_date.year();
+            self.view_month = self.selected_date.month();
+        }
+        self.view_mode = mode;
+    }
+
+    fn sync_month_to_week(&mut self) {
+        let anchor = self.week_start + ChronoDuration::days(3);
+        self.view_year = anchor.year();
+        self.view_month = anchor.month();
+    }
+
     pub fn shift_month(&mut self, delta: i32) {
-        let total = self.view_year * 12 + (self.view_month as i32 - 1) + delta;
-        self.view_year = total.div_euclid(12);
-        self.view_month = (total.rem_euclid(12) + 1) as u32;
+        if self.view_mode == 0 {
+            self.week_start = self.week_start + ChronoDuration::days(7 * delta as i64);
+            self.selected_date = self.week_start + ChronoDuration::days(3);
+            self.sync_month_to_week();
+        } else {
+            let total = self.view_year * 12 + (self.view_month as i32 - 1) + delta;
+            self.view_year = total.div_euclid(12);
+            self.view_month = (total.rem_euclid(12) + 1) as u32;
+            if self.selected_date.year() != self.view_year || self.selected_date.month() != self.view_month {
+                self.selected_date = NaiveDate::from_ymd_opt(self.view_year, self.view_month, 1)
+                    .unwrap_or(self.selected_date);
+            }
+        }
     }
 
     pub fn jump_today(&mut self) {
         let today = Local::now().date_naive();
         self.view_year = today.year();
         self.view_month = today.month();
+        self.week_start = monday_of(today);
         self.selected_date = today;
     }
 
     pub fn select_date(&mut self, ymd: &str) {
         if let Ok(d) = NaiveDate::parse_from_str(ymd, "%Y-%m-%d") {
             self.selected_date = d;
-            self.view_year = d.year();
-            self.view_month = d.month();
+            if self.view_mode == 0 {
+                self.week_start = monday_of(d);
+                self.sync_month_to_week();
+            } else {
+                self.view_year = d.year();
+                self.view_month = d.month();
+            }
         }
     }
 
@@ -83,13 +129,37 @@ impl CalendarController {
         let clean_title = title.trim();
         if clean_title.is_empty() { return; }
         let d = NaiveDate::parse_from_str(date_ymd.trim(), "%Y-%m-%d").unwrap_or(self.selected_date);
-        let time = if start_time.trim().is_empty() { "All Day" } else { start_time.trim() };
+        let (start, end) = normalized_event_times(start_time);
         let cat = if category.trim().is_empty() { "Personal" } else { category.trim() };
         if let Ok(conn) = Connection::open(&self.db_path) {
             let _ = conn.execute(
-                "INSERT INTO calendar_events (uid, title, date_ymd, start_time, category, source_feed_id)
-                 VALUES (?1, ?2, ?3, ?4, ?5, NULL)",
-                params![format!("local_{}", Local::now().timestamp_nanos_opt().unwrap_or(0)), clean_title, d.format("%Y-%m-%d").to_string(), time, cat],
+                "INSERT INTO calendar_events (uid, title, date_ymd, start_time, end_time, category, source_feed_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL)",
+                params![
+                    format!("local_{}", Local::now().timestamp_nanos_opt().unwrap_or(0)),
+                    clean_title,
+                    d.format("%Y-%m-%d").to_string(),
+                    start,
+                    end,
+                    cat
+                ],
+            );
+        }
+        self.selected_date = d;
+    }
+
+    pub fn update_local_event(&mut self, event_id: i64, title: &str, date_ymd: &str, start_time: &str, category: &str) {
+        if event_id <= 0 { return; }
+        let clean_title = title.trim();
+        if clean_title.is_empty() { return; }
+        let d = NaiveDate::parse_from_str(date_ymd.trim(), "%Y-%m-%d").unwrap_or(self.selected_date);
+        let (start, end) = normalized_event_times(start_time);
+        let cat = if category.trim().is_empty() { "Personal" } else { category.trim() };
+        if let Ok(conn) = Connection::open(&self.db_path) {
+            let _ = conn.execute(
+                "UPDATE calendar_events SET title = ?1, date_ymd = ?2, start_time = ?3, end_time = ?4, category = ?5
+                 WHERE id = ?6",
+                params![clean_title, d.format("%Y-%m-%d").to_string(), start, end, cat, event_id],
             );
         }
         self.selected_date = d;
@@ -123,29 +193,49 @@ impl CalendarController {
     pub fn set_sync_status(&mut self, msg: String) { self.sync_status = msg; }
 
     pub fn apply_to_ui(&self, ui: &MainWindow) {
-        let first = NaiveDate::from_ymd_opt(self.view_year, self.view_month, 1).unwrap();
+        let (active_year, active_month) = if self.view_mode == 0 {
+            let anchor = self.week_start + ChronoDuration::days(3);
+            (anchor.year(), anchor.month())
+        } else {
+            (self.view_year, self.view_month)
+        };
+        let today = Local::now().date_naive();
+        let first = NaiveDate::from_ymd_opt(active_year, active_month, 1).unwrap_or(today);
+        ui.set_cal_view_mode(self.view_mode);
         ui.set_cal_month_title(SharedString::from(first.format("%B %Y").to_string()));
         ui.set_cal_selected_date(SharedString::from(self.selected_date.format("%Y-%m-%d").to_string()));
-        ui.set_cal_selected_label(SharedString::from(self.selected_date.format("%a, %b %d").to_string()));
         ui.set_cal_category_filter(SharedString::from(self.category_filter.clone()));
         ui.set_cal_theme_idx(self.theme_idx as i32);
         ui.set_cal_theme_name(SharedString::from(CAL_THEMES[self.theme_idx]));
         ui.set_cal_sync_status(SharedString::from(self.sync_status.clone()));
+        let now = Local::now();
+        ui.set_cal_current_time_minutes(now.hour() as i32 * 60 + now.minute() as i32);
+
+        let hours: Vec<CalHourLabel> = (0..16).map(|i| {
+            let minutes = WEEK_START_MINUTES + i * 60;
+            CalHourLabel {
+                minutes,
+                label: format!("{:02}:00", minutes / 60).into(),
+            }
+        }).collect();
+        ui.set_cal_hours(ModelRc::from(Rc::new(VecModel::from(hours))));
 
         let mut all_events = load_all_events(&self.db_path);
-        // Inject US Holidays for surrounding years so Dec/Jan grid edges always display holidays
-        for yr in [self.view_year - 1, self.view_year, self.view_year + 1] {
+        for yr in [active_year - 1, active_year, active_year + 1] {
             for h in holidays::us_holidays_for_year(yr) {
                 all_events.push(DbEvent {
                     id: -1,
                     title: h.title,
                     date_ymd: h.date_ymd,
                     start_time: "Holiday".to_string(),
+                    end_time: String::new(),
                     category: "Holidays".to_string(),
                     is_local: false,
                 });
             }
         }
+
+        all_events.extend(load_task_exams(&self.db_path));
 
         let filtered: Vec<&DbEvent> = all_events.iter()
             .filter(|e| self.category_filter == "All" || e.category.eq_ignore_ascii_case(&self.category_filter))
@@ -156,58 +246,160 @@ impl CalendarController {
             by_day.entry(ev.date_ymd.as_str()).or_default().push(ev);
         }
 
-        let today = Local::now().date_naive();
         let today_key = today.format("%Y-%m-%d").to_string();
         let today_cnt = by_day.get(today_key.as_str()).map(|v| v.len()).unwrap_or(0);
         ui.set_cal_today_count(today_cnt as i32);
+
         let lead = first.weekday().num_days_from_sunday() as i64;
         let grid_start = first - ChronoDuration::days(lead);
-
         let mut cells = Vec::with_capacity(42);
         for i in 0..42 {
             let d = grid_start + ChronoDuration::days(i);
             let key = d.format("%Y-%m-%d").to_string();
             let evs = by_day.get(key.as_str());
-            let slot = |idx: usize| -> (SharedString, Color) {
+            let slot = |idx: usize| -> (SharedString, Color, i32, SharedString, SharedString, bool) {
                 if let Some(ev) = evs.and_then(|v| v.get(idx)) {
-                    (SharedString::from(ev.title.clone()), category_color(&ev.category))
+                    let ev_time = parse_time_minutes(&ev.start_time)
+                        .map(|start| time_label(start, event_duration(ev)))
+                        .unwrap_or_else(|| "All day".to_string());
+                    (
+                        SharedString::from(ev.title.clone()),
+                        category_color(&ev.category),
+                        ev.id as i32,
+                        SharedString::from(ev_time),
+                        SharedString::from(ev.category.clone()),
+                        ev.is_local,
+                    )
                 } else {
-                    (SharedString::new(), Color::from_argb_u8(0, 0, 0, 0))
+                    (
+                        SharedString::new(),
+                        Color::from_argb_u8(0, 0, 0, 0),
+                        -1,
+                        SharedString::new(),
+                        SharedString::new(),
+                        false,
+                    )
                 }
             };
-            let (e1, c1) = slot(0);
-            let (e2, c2) = slot(1);
-            let (e3, c3) = slot(2);
+            let (e1, c1, i1, t1, k1, l1) = slot(0);
+            let (e2, c2, i2, t2, k2, l2) = slot(1);
+            let (e3, c3, i3, t3, k3, l3) = slot(2);
             let total = evs.map(|v| v.len()).unwrap_or(0);
             let more = if total > 3 { format!("+{} more", total - 3) } else { String::new() };
 
             cells.push(CalDayCell {
-                date_ymd: key.into(), day_num: d.day().to_string().into(),
-                in_month: d.month() == self.view_month, is_today: d == today,
-                is_selected: d == self.selected_date, has_events: total > 0,
-                ev1_title: e1, ev1_color: c1, ev2_title: e2, ev2_color: c2,
-                ev3_title: e3, ev3_color: c3, more_text: more.into(),
+                date_ymd: key.into(),
+                day_num: d.day().to_string().into(),
+                in_month: d.month() == active_month && d.year() == active_year,
+                is_today: d == today,
+                is_selected: d == self.selected_date,
+                ev1_title: e1, ev1_color: c1, ev1_id: i1, ev1_time: t1, ev1_category: k1, ev1_local: l1,
+                ev2_title: e2, ev2_color: c2, ev2_id: i2, ev2_time: t2, ev2_category: k2, ev2_local: l2,
+                ev3_title: e3, ev3_color: c3, ev3_id: i3, ev3_time: t3, ev3_category: k3, ev3_local: l3,
+                more_text: more.into(),
             });
         }
         ui.set_cal_days(ModelRc::from(Rc::new(VecModel::from(cells))));
 
-        let sel_key = self.selected_date.format("%Y-%m-%d").to_string();
-        let yest_key = (self.selected_date - ChronoDuration::days(1)).format("%Y-%m-%d").to_string();
+        let mut week_days: Vec<CalWeekDay> = Vec::with_capacity(7);
+        let mut all_day_items: Vec<CalAllDayItem> = Vec::new();
+        let mut timed_items: Vec<CalTimedEvent> = Vec::new();
 
-        let map_ev = |ev: &&DbEvent| CalEventItem {
-            id: ev.id as i32, title: ev.title.clone().into(), date_ymd: ev.date_ymd.clone().into(),
-            start_time: ev.start_time.clone().into(), category: ev.category.clone().into(),
-            chip_color: category_color(&ev.category), is_local: ev.is_local,
-        };
+        for day_index in 0..7 {
+            let d = self.week_start + ChronoDuration::days(day_index as i64);
+            let key = d.format("%Y-%m-%d").to_string();
+            let evs = by_day.get(key.as_str());
 
-        let sel_list: Vec<CalEventItem> = by_day.get(sel_key.as_str()).map(|v| v.iter().map(map_ev).collect()).unwrap_or_default();
-        let yest_list: Vec<CalEventItem> = by_day.get(yest_key.as_str()).map(|v| v.iter().map(map_ev).collect()).unwrap_or_default();
-        ui.set_cal_selected_events(ModelRc::from(Rc::new(VecModel::from(sel_list))));
-        ui.set_cal_yesterday_events(ModelRc::from(Rc::new(VecModel::from(yest_list))));
+            let mut all_day: Vec<&DbEvent> = evs
+                .map(|list| {
+                    list.iter()
+                        .copied()
+                        .filter(|ev| {
+                            ev.category.eq_ignore_ascii_case("Exams")
+                                || parse_time_minutes(&ev.start_time).is_none()
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            all_day.sort_by(|a, b| {
+                category_rank(&a.category)
+                    .cmp(&category_rank(&b.category))
+                    .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+            });
+            let all_day_total = all_day.len();
+            week_days.push(CalWeekDay {
+                date_ymd: key.clone().into(),
+                weekday: d.format("%a").to_string().into(),
+                day_num: d.day().to_string().into(),
+                is_today: d == today,
+                all_day_more: if all_day_total > 2 {
+                    format!("+{} more", all_day_total - 2).into()
+                } else {
+                    SharedString::new()
+                },
+            });
+            for (slot, ev) in all_day.iter().take(2).enumerate() {
+                all_day_items.push(CalAllDayItem {
+                    id: ev.id as i32,
+                    day_index,
+                    slot: slot as i32,
+                    title: ev.title.clone().into(),
+                    category: ev.category.clone().into(),
+                    color: category_color(&ev.category),
+                    is_local: ev.is_local,
+                    date_ymd: ev.date_ymd.clone().into(),
+                    time_label: parse_time_minutes(&ev.start_time)
+                        .map(|start| time_label(start, event_duration(ev)))
+                        .unwrap_or_else(|| "All day".to_string())
+                        .into(),
+                });
+            }
+
+            let mut timed: Vec<(i32, i32, &DbEvent)> = Vec::new();
+            if let Some(list) = evs {
+                for ev in list.iter().copied() {
+                    if ev.category.eq_ignore_ascii_case("Exams") {
+                        continue;
+                    }
+                    if let Some(start) = parse_time_minutes(&ev.start_time) {
+                        if start >= WEEK_START_MINUTES && start < WEEK_END_MINUTES {
+                            let duration = event_duration(ev);
+                            timed.push((start, start + duration, ev));
+                        }
+                    }
+                }
+            }
+            timed.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)));
+            let intervals: Vec<(i32, i32)> = timed.iter().map(|(start, end, _)| (*start, *end)).collect();
+            let layout = layout_overlaps(&intervals);
+            for (i, (start, end, ev)) in timed.iter().enumerate() {
+                let duration = *end - *start;
+                timed_items.push(CalTimedEvent {
+                    id: ev.id as i32,
+                    day_index,
+                    start_minutes: *start,
+                    duration_minutes: duration,
+                    column: layout[i].0,
+                    column_count: layout[i].1,
+                    title: ev.title.clone().into(),
+                    time_label: time_label(*start, duration).into(),
+                    category: ev.category.clone().into(),
+                    color: category_color(&ev.category),
+                    is_local: ev.is_local,
+                    date_ymd: ev.date_ymd.clone().into(),
+                });
+            }
+        }
+        ui.set_cal_week_days(ModelRc::from(Rc::new(VecModel::from(week_days))));
+        ui.set_cal_all_day(ModelRc::from(Rc::new(VecModel::from(all_day_items))));
+        ui.set_cal_timed(ModelRc::from(Rc::new(VecModel::from(timed_items))));
 
         let feeds: Vec<CalFeedItem> = load_feeds(&self.db_path).into_iter().map(|f| CalFeedItem {
-            id: f.id as i32, provider: f.provider.into(), label: f.label.into(),
-            url: f.url.into(), last_synced: f.last_synced.into(),
+            id: f.id as i32,
+            provider: f.provider.into(),
+            label: f.label.into(),
+            url: f.url.into(),
+            last_synced: f.last_synced.into(),
         }).collect();
         ui.set_cal_feeds(ModelRc::from(Rc::new(VecModel::from(feeds))));
     }
@@ -224,12 +416,39 @@ pub fn wire_callbacks(
     { let (w, c) = (ui.as_weak(), ctrl.clone()); ui.on_cal_select_date(move |ymd| { if let Some(u) = w.upgrade() { let mut g = c.borrow_mut(); g.select_date(ymd.as_str()); g.apply_to_ui(&u); } }); }
     { let (w, c) = (ui.as_weak(), ctrl.clone()); ui.on_cal_set_filter(move |f| { if let Some(u) = w.upgrade() { let mut g = c.borrow_mut(); g.set_category_filter(f.as_str()); g.apply_to_ui(&u); } }); }
     { let (w, c) = (ui.as_weak(), ctrl.clone()); ui.on_cal_cycle_theme(move || { if let Some(u) = w.upgrade() { let mut g = c.borrow_mut(); g.cycle_theme(); g.apply_to_ui(&u); } }); }
+    { let (w, c) = (ui.as_weak(), ctrl.clone()); ui.on_cal_set_view(move |mode| { if let Some(u) = w.upgrade() { let mut g = c.borrow_mut(); g.set_view_mode(mode); g.apply_to_ui(&u); } }); }
+    {
+        let w = ui.as_weak();
+        ui.on_cal_week_slot_clicked(move |date, y| {
+            if let Some(u) = w.upgrade() {
+                let hour = (WEEK_START_MINUTES as f32 + y.max(0.0)) / 56.0;
+                let hour = (hour.floor() as i32).clamp(7, 22);
+                u.set_cal_modal_editing_id(-1);
+                u.set_cal_modal_title(SharedString::new());
+                u.set_cal_modal_date(date);
+                u.set_cal_modal_time(SharedString::from(format!("{hour:02}:00")));
+                u.set_cal_modal_category(SharedString::from("Personal"));
+                u.set_cal_new_event_open(true);
+            }
+        });
+    }
     {
         let (w, c, tr) = (ui.as_weak(), ctrl.clone(), tasks_refresh.clone());
         ui.on_cal_add_event(move |t, d, tm, cat| {
             if let Some(u) = w.upgrade() {
                 let mut g = c.borrow_mut();
                 g.add_local_event(t.as_str(), d.as_str(), tm.as_str(), cat.as_str());
+                g.apply_to_ui(&u);
+                tr(&u);
+            }
+        });
+    }
+    {
+        let (w, c, tr) = (ui.as_weak(), ctrl.clone(), tasks_refresh.clone());
+        ui.on_cal_update_event(move |id, t, d, tm, cat| {
+            if let Some(u) = w.upgrade() {
+                let mut g = c.borrow_mut();
+                g.update_local_event(id as i64, t.as_str(), d.as_str(), tm.as_str(), cat.as_str());
                 g.apply_to_ui(&u);
                 tr(&u);
             }
@@ -282,12 +501,11 @@ pub fn spawn_sync_all_feeds(ui_weak: slint::Weak<MainWindow>, ctrl: Rc<RefCell<C
     let feeds = load_feeds(&db_path);
     if feeds.is_empty() {
         if let Some(u) = ui_weak.upgrade() {
-            ctrl.borrow_mut().set_sync_status("No feeds added yet — click Providers & Canvas".to_string());
+            ctrl.borrow_mut().set_sync_status("No feeds added yet - click Providers & Canvas".to_string());
             ctrl.borrow().apply_to_ui(&u);
         }
         return;
     }
-    let _ = ctrl;
     std::thread::spawn(move || {
         let mut total_events = 0usize;
         let mut errors = 0usize;
@@ -319,26 +537,174 @@ pub fn spawn_sync_all_feeds(ui_weak: slint::Weak<MainWindow>, ctrl: Rc<RefCell<C
 
 fn category_color(cat: &str) -> Color {
     match cat {
-        "Exams" => Color::from_rgb_u8(220, 68, 83),
-        "Canvas" => Color::from_rgb_u8(139, 92, 246),
-        "Classes" => Color::from_rgb_u8(59, 130, 246),
-        "Work" => Color::from_rgb_u8(232, 155, 76),
-        "Holidays" => Color::from_rgb_u8(217, 119, 6),
-        _ => Color::from_rgb_u8(78, 168, 126),
+        "Exams" => Color::from_rgb_u8(196, 74, 88),
+        "Canvas" => Color::from_rgb_u8(139, 104, 178),
+        "Classes" => Color::from_rgb_u8(86, 128, 168),
+        "Work" => Color::from_rgb_u8(210, 135, 65),
+        "Holidays" => Color::from_rgb_u8(190, 126, 48),
+        _ => Color::from_rgb_u8(94, 145, 111),
     }
 }
 
+fn category_rank(cat: &str) -> u8 {
+    match cat {
+        "Holidays" => 0,
+        "Exams" => 1,
+        "Canvas" => 2,
+        "Classes" => 3,
+        "Work" => 4,
+        "Personal" => 5,
+        _ => 6,
+    }
+}
+
+fn monday_of(d: NaiveDate) -> NaiveDate {
+    d - ChronoDuration::days(d.weekday().num_days_from_monday() as i64)
+}
+
+fn parse_time_minutes(raw: &str) -> Option<i32> {
+    let s = raw.trim();
+    if s.is_empty() { return None; }
+    let lower = s.to_ascii_lowercase();
+    let (clock, meridiem) = if lower.ends_with("am") {
+        (s[..s.len() - 2].trim(), Some(false))
+    } else if lower.ends_with("pm") {
+        (s[..s.len() - 2].trim(), Some(true))
+    } else {
+        (s, None)
+    };
+    let mut parts = clock.split(':');
+    let hour: i32 = parts.next()?.trim().parse().ok()?;
+    let minute: i32 = parts.next().unwrap_or("0").trim().parse().ok()?;
+    if !(0..=59).contains(&minute) { return None; }
+    if let Some(pm) = meridiem {
+        if !(1..=12).contains(&hour) { return None; }
+        let h = if hour == 12 { 0 } else { hour };
+        return Some((h + if pm { 12 } else { 0 }) * 60 + minute);
+    }
+    if hour == 24 && minute == 0 { return Some(24 * 60); }
+    if !(0..=23).contains(&hour) { return None; }
+    Some(hour * 60 + minute)
+}
+
+fn parse_time_range(raw: &str) -> (Option<i32>, Option<i32>) {
+    let s = raw.trim();
+    for sep in [" - ", " – ", "–", "—", " to ", "-"] {
+        if let Some((a, b)) = s.split_once(sep) {
+            let start = parse_time_minutes(a);
+            let end = parse_time_minutes(b);
+            if start.is_some() {
+                return (start, end);
+            }
+        }
+    }
+    (parse_time_minutes(s), None)
+}
+
+fn format_minutes(minutes: i32) -> String {
+    if minutes >= 24 * 60 {
+        "24:00".to_string()
+    } else {
+        format!("{:02}:{:02}", minutes / 60, minutes % 60)
+    }
+}
+
+fn normalized_event_times(raw: &str) -> (String, String) {
+    let raw = raw.trim();
+    if raw.is_empty() || raw.eq_ignore_ascii_case("all day") {
+        return ("All Day".to_string(), String::new());
+    }
+    let (start, end) = parse_time_range(raw);
+    match start {
+        Some(start) => {
+            let duration = end
+                .filter(|e| *e > start)
+                .map(|e| (e - start).clamp(15, 24 * 60 - start))
+                .unwrap_or(60);
+            (format_minutes(start), format_minutes((start + duration).min(24 * 60)))
+        }
+        None => (raw.to_string(), String::new()),
+    }
+}
+
+fn event_duration(ev: &DbEvent) -> i32 {
+    let start = parse_time_minutes(&ev.start_time).unwrap_or(0);
+    match parse_time_minutes(&ev.end_time) {
+        Some(end) if end > start => (end - start).clamp(15, 24 * 60 - start),
+        _ => 60,
+    }
+}
+
+fn time_label(start: i32, duration: i32) -> String {
+    format!("{}–{}", format_minutes(start), format_minutes((start + duration).min(24 * 60)))
+}
+
+fn layout_overlaps(intervals: &[(i32, i32)]) -> Vec<(i32, i32)> {
+    let mut result = vec![(0, 1); intervals.len()];
+    let mut order: Vec<usize> = (0..intervals.len()).collect();
+    order.sort_by_key(|&i| (intervals[i].0, -intervals[i].1));
+
+    let mut active_ends: Vec<i32> = Vec::new();
+    let mut cluster: Vec<usize> = Vec::new();
+    let mut cluster_end = i32::MIN;
+
+    for idx in order {
+        let (start, end) = intervals[idx];
+        if cluster.is_empty() || start >= cluster_end {
+            let count = active_ends.len().max(1) as i32;
+            for c in cluster.drain(..) { result[c].1 = count; }
+            active_ends.clear();
+            cluster_end = end;
+        }
+        let col = active_ends.iter().position(|e| *e <= start).unwrap_or(active_ends.len());
+        if col == active_ends.len() {
+            active_ends.push(end);
+        } else {
+            active_ends[col] = end;
+        }
+        cluster.push(idx);
+        result[idx].0 = col as i32;
+        cluster_end = cluster_end.max(end);
+    }
+    let count = active_ends.len().max(1) as i32;
+    for c in cluster { result[c].1 = count; }
+    result
+}
+
 fn init_calendar_tables(db_path: &Path) -> rusqlite::Result<()> {
-    Connection::open(db_path)?.execute_batch(
+    let conn = Connection::open(db_path)?;
+    conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS calendar_feeds (
             id INTEGER PRIMARY KEY AUTOINCREMENT, provider TEXT NOT NULL, label TEXT NOT NULL,
             url TEXT NOT NULL, last_synced TEXT NOT NULL DEFAULT 'Never'
         );
         CREATE TABLE IF NOT EXISTS calendar_events (
             id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT NOT NULL, title TEXT NOT NULL,
-            date_ymd TEXT NOT NULL, start_time TEXT NOT NULL, category TEXT NOT NULL, source_feed_id INTEGER
+            date_ymd TEXT NOT NULL, start_time TEXT NOT NULL, end_time TEXT NOT NULL DEFAULT '',
+            category TEXT NOT NULL, source_feed_id INTEGER
         );",
-    )
+    )?;
+    ensure_end_time_column(&conn)?;
+    Ok(())
+}
+
+fn ensure_end_time_column(conn: &Connection) -> rusqlite::Result<()> {
+    let mut has_end_time = false;
+    {
+        let mut stmt = conn.prepare("PRAGMA table_info(calendar_events)")?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let name: String = row.get(1)?;
+            if name == "end_time" {
+                has_end_time = true;
+                break;
+            }
+        }
+    }
+    if !has_end_time {
+        conn.execute_batch("ALTER TABLE calendar_events ADD COLUMN end_time TEXT NOT NULL DEFAULT ''")?;
+    }
+    Ok(())
 }
 
 fn replace_feed_events(db_path: &Path, feed_id: i64, events: &[calendar_sync::ParsedIcsEvent], stamp: &str) -> rusqlite::Result<()> {
@@ -347,8 +713,9 @@ fn replace_feed_events(db_path: &Path, feed_id: i64, events: &[calendar_sync::Pa
     tx.execute("DELETE FROM calendar_events WHERE source_feed_id = ?1", params![feed_id])?;
     for ev in events {
         tx.execute(
-            "INSERT INTO calendar_events (uid, title, date_ymd, start_time, category, source_feed_id) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![ev.uid, ev.title, ev.date_ymd, ev.start_time, ev.category, feed_id],
+            "INSERT INTO calendar_events (uid, title, date_ymd, start_time, end_time, category, source_feed_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![ev.uid, ev.title, ev.date_ymd, ev.start_time, ev.end_time, ev.category, feed_id],
         )?;
     }
     tx.execute("UPDATE calendar_feeds SET last_synced = ?1 WHERE id = ?2", params![stamp, feed_id])?;
@@ -367,13 +734,81 @@ fn load_feeds(db_path: &Path) -> Vec<DbFeed> {
         .map(|rows| rows.flatten().collect()).unwrap_or_default()
 }
 
+fn load_task_exams(db_path: &Path) -> Vec<DbEvent> {
+    let Ok(conn) = Connection::open(db_path) else { return Vec::new(); };
+    let Ok(mut st) = conn.prepare(
+        "SELECT id, title, due_ymd FROM tasks WHERE is_exam = 1 AND completed = 0",
+    ) else { return Vec::new(); };
+    st.query_map([], |r| {
+        let task_id: i64 = r.get(0)?;
+        Ok(DbEvent {
+            id: -(task_id + 1_000_000),
+            title: r.get(1)?,
+            date_ymd: r.get(2)?,
+            start_time: "All Day".to_string(),
+            end_time: String::new(),
+            category: "Exams".to_string(),
+            is_local: false,
+        })
+    })
+    .map(|rows| rows.flatten().collect())
+    .unwrap_or_default()
+}
+
 fn load_all_events(db_path: &Path) -> Vec<DbEvent> {
     let Ok(conn) = Connection::open(db_path) else { return Vec::new(); };
-    let Ok(mut st) = conn.prepare("SELECT id, title, date_ymd, start_time, category, source_feed_id FROM calendar_events ORDER BY date_ymd ASC, start_time ASC") else { return Vec::new(); };
+    let Ok(mut st) = conn.prepare(
+        "SELECT id, title, date_ymd, start_time, end_time, category, source_feed_id
+         FROM calendar_events ORDER BY date_ymd ASC, start_time ASC",
+    ) else { return Vec::new(); };
     st.query_map([], |r| Ok(DbEvent {
-        id: r.get(0)?, title: r.get(1)?, date_ymd: r.get(2)?, start_time: r.get(3)?,
-        category: r.get(4)?, is_local: r.get::<_, Option<i64>>(5)?.is_none(),
+        id: r.get(0)?,
+        title: r.get(1)?,
+        date_ymd: r.get(2)?,
+        start_time: r.get(3)?,
+        end_time: r.get(4)?,
+        category: r.get(5)?,
+        is_local: r.get::<_, Option<i64>>(6)?.is_none(),
     })).map(|rows| rows.flatten().collect()).unwrap_or_default()
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
 
+    #[test]
+    fn parses_calendar_times_and_ranges() {
+        assert_eq!(parse_time_minutes("09:00"), Some(540));
+        assert_eq!(parse_time_minutes("9:00 AM"), Some(540));
+        assert_eq!(parse_time_minutes("2:30 PM"), Some(870));
+        assert_eq!(parse_time_minutes("12:00 AM"), Some(0));
+        assert_eq!(parse_time_minutes("12:00 PM"), Some(720));
+        assert_eq!(parse_time_minutes("24:00"), Some(1440));
+        assert_eq!(parse_time_minutes("All Day"), None);
+        assert_eq!(parse_time_range("9:00 AM - 10:30 AM"), (Some(540), Some(630)));
+        assert_eq!(time_label(540, 60), "09:00–10:00");
+        assert_eq!(time_label(540, 75), "09:00–10:15");
+    }
+
+    #[test]
+    fn normalizes_local_event_times() {
+        assert_eq!(normalized_event_times("9:00 AM"), ("09:00".to_string(), "10:00".to_string()));
+        assert_eq!(normalized_event_times("2:00 PM - 3:30 PM"), ("14:00".to_string(), "15:30".to_string()));
+        assert_eq!(normalized_event_times("All Day"), ("All Day".to_string(), String::new()));
+        assert_eq!(normalized_event_times(""), ("All Day".to_string(), String::new()));
+    }
+
+    #[test]
+    fn assigns_side_by_side_columns_for_overlaps() {
+        let layout = layout_overlaps(&[(540, 660), (570, 600), (580, 620)]);
+        assert_eq!(layout, vec![(0, 3), (1, 3), (2, 3)]);
+        let separate = layout_overlaps(&[(540, 600), (600, 660)]);
+        assert_eq!(separate, vec![(0, 1), (0, 1)]);
+    }
+
+    #[test]
+    fn week_starts_on_monday() {
+        let saturday = NaiveDate::from_ymd_opt(2026, 12, 12).unwrap();
+        assert_eq!(monday_of(saturday), NaiveDate::from_ymd_opt(2026, 12, 7).unwrap());
+    }
+}

@@ -216,6 +216,7 @@ pub fn wire_callbacks(
                 let mut g = c.lock().unwrap();
                 if g.agents.is_empty() { return; }
                 g.agents.retain(|a| a.id != id);
+                g.visuals.bot_packs.remove(&id);
                 config::save_config(&g, &p);
                 g.clone()
             };

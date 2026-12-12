@@ -1,5 +1,6 @@
-﻿use std::collections::HashMap;
-use std::path::PathBuf;
+﻿use rusqlite::{params, Connection};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -46,11 +47,14 @@ struct Inner {
 #[derive(Clone)]
 pub struct HermesManager {
     inner: Arc<Mutex<Inner>>,
+    db_path: PathBuf,
 }
 
 impl HermesManager {
-    pub fn new(api_base_url: String, idle_sleep_secs: u64, pin_awake: bool) -> Self {
+    pub fn new(api_base_url: String, idle_sleep_secs: u64, pin_awake: bool, db_path: PathBuf) -> Self {
+        init_chat_table(&db_path);
         Self {
+            db_path,
             inner: Arc::new(Mutex::new(Inner {
                 state: HermesState::Sleeping,
                 in_flight: 0,
@@ -85,11 +89,23 @@ impl HermesManager {
     }
 
     pub fn get_display_history(&self, bot_id: &str, bot_name: &str) -> Vec<DisplayChatMsg> {
-        let g = self.inner.lock().unwrap();
-        if let Some(list) = g.display_histories.get(bot_id) {
-            if !list.is_empty() {
-                return list.clone();
+        {
+            let g = self.inner.lock().unwrap();
+            if let Some(list) = g.display_histories.get(bot_id) {
+                if !list.is_empty() {
+                    return list.clone();
+                }
             }
+        }
+        // Restart-safe: rehydrate the visible conversation from SQLite.
+        let stored = load_chat_history(&self.db_path, bot_id, 200);
+        if !stored.is_empty() {
+            self.inner
+                .lock()
+                .unwrap()
+                .display_histories
+                .insert(bot_id.to_string(), stored.clone());
+            return stored;
         }
         let hint = match bot_id {
             "trackerpro" => "Live TrackerPro SQLite rows and journalctl logs are automatically attached when you message here.",
@@ -102,22 +118,78 @@ impl HermesManager {
                 "Send a message to wake Hermes and chat with {}. {} Hermes auto-sleeps after {} minutes idle.",
                 bot_name,
                 hint,
-                g.idle_sleep_secs / 60
+                self.inner.lock().unwrap().idle_sleep_secs / 60
             ),
             is_user: false,
         }]
     }
 
     pub fn push_user_message(&self, bot_id: &str, text: &str) {
-        let mut g = self.inner.lock().unwrap();
-        g.display_histories
-            .entry(bot_id.to_string())
-            .or_default()
-            .push(DisplayChatMsg {
-                sender: "You".to_string(),
-                text: text.to_string(),
-                is_user: true,
-            });
+        {
+            let mut g = self.inner.lock().unwrap();
+            g.display_histories
+                .entry(bot_id.to_string())
+                .or_default()
+                .push(DisplayChatMsg {
+                    sender: "You".to_string(),
+                    text: text.to_string(),
+                    is_user: true,
+                });
+        }
+        self.persist_message(bot_id, "You", text, true);
+    }
+
+    fn persist_message(&self, bot_id: &str, sender: &str, text: &str, is_user: bool) {
+        let Ok(conn) = Connection::open(&self.db_path) else { return; };
+        let _ = conn.execute(
+            "INSERT INTO chat_messages (bot_id, sender, text, is_user, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                bot_id,
+                sender,
+                text,
+                if is_user { 1 } else { 0 },
+                chrono::Local::now().to_rfc3339()
+            ],
+        );
+        // Keep the transcript bounded instead of growing the database forever.
+        let _ = conn.execute(
+            "DELETE FROM chat_messages WHERE bot_id = ?1 AND id NOT IN (
+                 SELECT id FROM chat_messages WHERE bot_id = ?1 ORDER BY id DESC LIMIT 400
+             )",
+            params![bot_id],
+        );
+    }
+
+    /// Give the model the last few turns after a restart, without duplicating
+    /// the prompt that `push_user_message` already stored for this turn.
+    fn seed_api_history(&self, bot_id: &str, current_user_text: &str) {
+        {
+            let g = self.inner.lock().unwrap();
+            if g.api_histories.contains_key(bot_id) {
+                return;
+            }
+        }
+        let mut stored = load_chat_history(&self.db_path, bot_id, 16);
+        if stored
+            .last()
+            .map(|m| m.is_user && m.text == current_user_text)
+            .unwrap_or(false)
+        {
+            stored.pop();
+        }
+        let seeded: Vec<ApiMsg> = stored
+            .into_iter()
+            .map(|m| ApiMsg {
+                role: if m.is_user { "user" } else { "assistant" }.to_string(),
+                content: m.text,
+            })
+            .collect();
+        self.inner
+            .lock()
+            .unwrap()
+            .api_histories
+            .insert(bot_id.to_string(), seeded);
     }
 
     pub fn send_chat(
@@ -170,6 +242,7 @@ impl HermesManager {
         // Build OpenAI-compatible payload with fresh live telemetry in system prompt
         let sys_prompt = build_system_prompt(bot_id, live_context.as_deref());
         let payload_messages = {
+            self.seed_api_history(bot_id, user_text);
             let mut g = self.inner.lock().unwrap();
             g.state = HermesState::Working;
             let hist = g.api_histories.entry(bot_id.to_string()).or_default();
@@ -358,15 +431,18 @@ impl HermesManager {
     }
 
     pub fn push_bot_message(&self, bot_id: &str, bot_name: &str, text: &str) {
-        let mut g = self.inner.lock().unwrap();
-        g.display_histories
-            .entry(bot_id.to_string())
-            .or_default()
-            .push(DisplayChatMsg {
-                sender: bot_name.to_string(),
-                text: text.to_string(),
-                is_user: false,
-            });
+        {
+            let mut g = self.inner.lock().unwrap();
+            g.display_histories
+                .entry(bot_id.to_string())
+                .or_default()
+                .push(DisplayChatMsg {
+                    sender: bot_name.to_string(),
+                    text: text.to_string(),
+                    is_user: false,
+                });
+        }
+        self.persist_message(bot_id, bot_name, text, false);
     }
 
     fn finish_failed_wake(&self) {
@@ -480,6 +556,42 @@ pub fn parse_env_value(contents: &str, key: &str) -> Option<String> {
         }
     }
     None
+}
+
+fn init_chat_table(db_path: &Path) {
+    let Ok(conn) = Connection::open(db_path) else { return; };
+    let _ = conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS chat_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            bot_id TEXT NOT NULL,
+            sender TEXT NOT NULL,
+            text TEXT NOT NULL,
+            is_user INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_chat_messages_bot ON chat_messages(bot_id, id);",
+    );
+}
+
+fn load_chat_history(db_path: &Path, bot_id: &str, limit: usize) -> Vec<DisplayChatMsg> {
+    let Ok(conn) = Connection::open(db_path) else { return Vec::new(); };
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT sender, text, is_user FROM (
+             SELECT id, sender, text, is_user FROM chat_messages
+             WHERE bot_id = ?1 ORDER BY id DESC LIMIT ?2
+         ) ORDER BY id ASC",
+    ) else {
+        return Vec::new();
+    };
+    stmt.query_map(params![bot_id, limit as i64], |r| {
+        Ok(DisplayChatMsg {
+            sender: r.get(0)?,
+            text: r.get(1)?,
+            is_user: r.get::<_, i64>(2)? != 0,
+        })
+    })
+    .map(|rows| rows.flatten().collect())
+    .unwrap_or_default()
 }
 
 #[cfg(test)]

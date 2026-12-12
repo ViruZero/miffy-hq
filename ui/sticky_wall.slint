@@ -180,10 +180,11 @@ export component StickyWallView inherits Rectangle {
                 TouchArea {
                     moved => {
                         if !root.connect_mode {
+                            // Keep every card inside the visible board so it can never be dragged out of reach.
                             root.move_card(
                                 card.id,
-                                card.x + (self.mouse-x - self.pressed-x) / 1px,
-                                card.y + (self.mouse-y - self.pressed-y) / 1px,
+                                Math.min(Math.max(card.x + (self.mouse-x - self.pressed-x) / 1px, 4), root.width / 1px - 220),
+                                Math.min(Math.max(card.y + (self.mouse-y - self.pressed-y) / 1px, 48), root.height / 1px - 136),
                             );
                         }
                     }

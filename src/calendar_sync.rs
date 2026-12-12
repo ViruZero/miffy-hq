@@ -13,6 +13,7 @@ pub struct ParsedIcsEvent {
     pub title: String,
     pub date_ymd: String,
     pub start_time: String,
+    pub end_time: String,
     pub category: String,
 }
 
@@ -62,6 +63,7 @@ pub fn parse_ics(text: &str, provider: &str, default_category: &str) -> Vec<Pars
     let mut uid = String::new();
     let mut title = String::new();
     let mut dtstart = String::new();
+    let mut dtend = String::new();
 
     for line in unfolded {
         if line == "BEGIN:VEVENT" {
@@ -69,11 +71,19 @@ pub fn parse_ics(text: &str, provider: &str, default_category: &str) -> Vec<Pars
             uid.clear();
             title.clear();
             dtstart.clear();
+            dtend.clear();
             continue;
         }
         if line == "END:VEVENT" {
             if in_event && !title.is_empty() {
                 if let Some((date_ymd, start_time)) = parse_dtstart(&dtstart) {
+                    let end_time = if dtend.is_empty() {
+                        String::new()
+                    } else if let Some((end_date, end_clock)) = parse_dtstart(&dtend) {
+                        if end_date == date_ymd && end_clock != "All Day" { end_clock } else { String::new() }
+                    } else {
+                        String::new()
+                    };
                     let cat = classify_category(&title, provider, default_category);
                     let final_uid = if uid.is_empty() {
                         format!("{}_{}", date_ymd, title)
@@ -85,6 +95,7 @@ pub fn parse_ics(text: &str, provider: &str, default_category: &str) -> Vec<Pars
                         title: unescape_ics(&title),
                         date_ymd,
                         start_time,
+                        end_time,
                         category: cat,
                     });
                 }
@@ -100,6 +111,7 @@ pub fn parse_ics(text: &str, provider: &str, default_category: &str) -> Vec<Pars
                 "UID" => uid = val.trim().to_string(),
                 "SUMMARY" => title = val.trim().to_string(),
                 "DTSTART" => dtstart = val.trim().to_string(),
+                "DTEND" => dtend = val.trim().to_string(),
                 _ => {}
             }
         }
@@ -172,6 +184,7 @@ BEGIN:VCALENDAR\r\n\
 BEGIN:VEVENT\r\n\
 UID:canvas-1\r\n\
 DTSTART:20261210T143000\r\n\
+DTEND:20261210T160000\r\n\
 SUMMARY:Final Exam - Thermodynamics\r\n\
 END:VEVENT\r\n\
 BEGIN:VEVENT\r\n\
@@ -184,9 +197,12 @@ END:VCALENDAR\r\n";
         let parsed = parse_ics(sample, "Canvas LMS", "Canvas");
         assert_eq!(parsed.len(), 2);
         assert_eq!(parsed[0].date_ymd, "2026-12-10");
+        assert_eq!(parsed[0].start_time, "02:30 PM");
+        assert_eq!(parsed[0].end_time, "04:00 PM");
         assert_eq!(parsed[0].category, "Exams");
         assert_eq!(parsed[1].date_ymd, "2026-12-14");
         assert_eq!(parsed[1].start_time, "All Day");
+        assert_eq!(parsed[1].end_time, "");
         assert_eq!(parsed[1].category, "Canvas");
     }
 }

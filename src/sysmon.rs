@@ -41,6 +41,7 @@ impl RingHistory {
         self.buf.push_back(val);
     }
 
+    #[cfg(test)]
     pub fn len(&self) -> usize {
         self.buf.len()
     }

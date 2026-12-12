@@ -33,6 +33,12 @@ rusqlite = { version = "0.31", features = ["bundled"] }
 # Lightweight HTTP client for local Hermes API server
 ureq = { version = "2.12", features = ["json"] }
 
+# Lightweight audio playback for the splash intro (wav / ogg / mp3 / mp4 audio track)
+rodio = { version = "0.23", default-features = false, features = ["playback", "wav", "vorbis", "mp3", "mp4"] }
+
+# Pre-launch updater: swap the running miffy-hq.exe with the downloaded release
+self-replace = "1.5"
+
 # Configuration, time, serialization
 toml = "0.8"
 chrono = { version = "0.4", features = ["std", "serde"] }

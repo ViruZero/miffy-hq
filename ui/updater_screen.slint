@@ -1,0 +1,199 @@
+// Pre-launch updater. This window is shown before MainWindow so an update can
+// be applied while the 30 FPS splash is not yet running.
+export component UpdaterWindow inherits Window {
+    title: "Miffy HQ";
+    no-frame: true;
+    width: 420px;
+    height: 560px;
+    background: #FFF8E7;
+    icon: @image-url("../assets/app_icon.png");
+
+    in property <string> status_text: "Checking for updates...";
+    in property <string> detail_text: "Peeking into the rabbit hole for new features...";
+    in property <string> subdetail_text: "Connecting to Miffy HQ servers...";
+    in property <string> size_text: "";
+    in property <string> version_text: "Miffy HQ v0.1.0 • Auto-updater";
+    in property <float> progress: 0.2;
+    in property <bool> show_size: false;
+    in property <bool> show_skip: true;
+
+    callback skip();
+
+    forward-focus: keys;
+
+    // Cream storybook paper with a crayon border and corner doodles.
+    Image {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        height: parent.height;
+        source: @image-url("../assets/updater_paper.png");
+        image-fit: fill;
+    }
+
+    // Miffy checks the ground with her magnifying glass.
+    Image {
+        x: (parent.width - 300px) / 2;
+        y: 46px;
+        width: 300px;
+        height: 280px;
+        source: @image-url("../assets/updater_miffy.png");
+        image-fit: contain;
+    }
+
+    Text {
+        x: 28px;
+        y: 318px;
+        width: parent.width - 56px;
+        height: 44px;
+        text: root.status_text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        wrap: word-wrap;
+        font-family: "Georgia";
+        font-size: 23px;
+        font-weight: 700;
+        color: #3C3328;
+    }
+
+    // Crayon progress bar.
+    Rectangle {
+        x: 48px;
+        y: 398px;
+        width: parent.width - 96px;
+        height: 34px;
+        border-radius: 17px;
+        background: #FFFDF8;
+        border-width: 2px;
+        border-color: #9A8E7B;
+
+        Rectangle {
+            x: 2px;
+            y: 2px;
+            height: parent.height - 4px;
+            width: max(0px, (parent.width - 4px) * root.progress);
+            border-radius: 15px;
+            clip: true;
+            background: @linear-gradient(90deg, #D86422 0%, #F18A4C 48%, #E8722C 100%);
+
+            // Waxy diagonal crayon hatching inside the fill.
+            for i in 28 : Path {
+                x: i * 12px - 8px;
+                y: -4px;
+                width: 16px;
+                height: parent.height + 8px;
+                viewbox-width: 16;
+                viewbox-height: 42;
+                commands: "M 0 42 L 16 0";
+                stroke: #B9531E;
+                stroke-width: 2.4px;
+                fill: transparent;
+                opacity: 0.14;
+            }
+        }
+
+        // Crayon tip at the leading edge of the fill.
+        Image {
+            x: min(parent.width - 60px, max(0px, (parent.width - 4px) * root.progress - 52px));
+            y: -30px;
+            width: 64px;
+            height: 64px;
+            source: @image-url("../assets/updater_crayon.png");
+            image-fit: contain;
+        }
+    }
+
+    Text {
+        x: 48px;
+        y: 436px;
+        width: parent.width - 96px;
+        height: 16px;
+        text: root.size_text;
+        visible: root.show_size;
+        horizontal-alignment: center;
+        font-family: "Segoe UI";
+        font-size: 10.5px;
+        color: #8B7E6B;
+    }
+
+    Text {
+        x: 30px;
+        y: 454px;
+        width: parent.width - 60px;
+        height: 21px;
+        text: root.detail_text;
+        horizontal-alignment: center;
+        overflow: elide;
+        font-family: "Segoe UI";
+        font-size: 12.5px;
+        color: #6D6355;
+    }
+
+    Text {
+        x: 30px;
+        y: 476px;
+        width: parent.width - 60px;
+        height: 21px;
+        text: root.subdetail_text;
+        horizontal-alignment: center;
+        overflow: elide;
+        font-family: "Segoe UI";
+        font-size: 12.5px;
+        color: #8B7E6B;
+    }
+
+    Text {
+        x: 60px;
+        y: 504px;
+        width: 300px;
+        height: 17px;
+        text: root.version_text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        font-family: "Segoe UI";
+        font-size: 10.5px;
+        color: #8D8170;
+    }
+
+    Rectangle {
+        x: parent.width - 82px;
+        y: 496px;
+        width: 58px;
+        height: 27px;
+        border-radius: 13.5px;
+        background: skip_touch.has-hover ? #F2E4CB : transparent;
+        border-width: 1px;
+        border-color: #D9CBB2;
+        visible: root.show_skip;
+
+        Text {
+            width: 100%;
+            height: 100%;
+            text: "Skip";
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            font-family: "Segoe UI";
+            font-size: 11px;
+            color: #8A7D69;
+        }
+
+        skip_touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.skip(); }
+        }
+    }
+
+    // Escape is a second way to skip while the check or download is running.
+    keys := FocusScope {
+        width: 100%;
+        height: 100%;
+        capture-key-pressed(event) => {
+            if (event.text == Key.Escape && root.show_skip) {
+                root.skip();
+                EventResult.accept
+            } else {
+                EventResult.reject
+            }
+        }
+    }
+}
