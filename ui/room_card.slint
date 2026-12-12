@@ -235,16 +235,8 @@ export component RoomCard inherits Rectangle {
     }
 
     // HOVER CHAT PROMPT ABOVE MIFFY
-    if miffy_touch.has-hover && root.bot.emote_text == "" : Rectangle {
-        x: root.hit_x + (root.hit_w - self.width) / 2;
-        y: root.hit_y - 24px;
-        width: 50px; height: 22px; border-radius: 11px;
-        background: root.is_night ? #E89B4C : #3A2E25;
-        Text {
-            text: "Chat"; font-size: 10px; font-weight: 700; color: #FFFFFF;
-            horizontal-alignment: center; vertical-alignment: center;
-        }
-    }
+        // Removed floating Chat pill
+
 
     // HUD OVERLAYS (clean — no "Click to talk" button)
     VerticalLayout {

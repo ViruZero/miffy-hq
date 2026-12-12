@@ -25,6 +25,11 @@ export component MainWindow inherits Window {
     in-out property <bool> has_app_icon: false;
     in-out property <bool> onboarding_complete: true;
     in-out property <bool> splash_active: true;
+    in-out property <image> splash_frame;
+    in-out property <bool> splash_show_video: true;
+    in-out property <float> splash_bloom_progress: 0.0;
+    in-out property <float> splash_cream_opacity: 0.0;
+    in-out property <float> splash_reveal_progress: 0.0;
     in-out property <float> splash_miffy_x: 0.42;
     in-out property <float> splash_miffy_y: 0.78;
     in-out property <float> splash_miffy_scale: 0.26;
@@ -104,6 +109,8 @@ export component MainWindow inherits Window {
     in-out property <string> wizard_ssh_key: "";
     in-out property <string> vps_ssh_host: "";
     in-out property <string> vps_ssh_key: "";
+    in-out property <string> display_mode: "borderless";
+    in-out property <string> window_resolution: "auto";
 
     in-out property <string> clock_text: "--:--";
     in-out property <string> live_subtitle: "Oracle-VPS & Localhost";
@@ -233,6 +240,7 @@ export component MainWindow inherits Window {
     callback save_vps_config(string, string);
     callback skip_splash();
     callback replay_splash();
+    callback set_display_settings(string, string);
     callback bypass_onboarding();
     callback nb_create(string);
     callback nb_select(int);
@@ -496,6 +504,7 @@ export component MainWindow inherits Window {
             ai_provider <=> root.ai_provider; ai_groq_key <=> root.ai_groq_key; ai_groq_model <=> root.ai_groq_model;
             ai_ollama_url <=> root.ai_ollama_url; ai_ollama_model <=> root.ai_ollama_model; ai_status: root.ai_status;
             vps_ssh_host <=> root.vps_ssh_host; vps_ssh_key <=> root.vps_ssh_key;
+            display_mode <=> root.display_mode; window_resolution <=> root.window_resolution;
             toggle_auto_theme => { root.toggle_auto_theme(); } toggle_startup => { root.toggle_startup(); }
             toggle_pin_awake => { root.toggle_pin_awake(); } snap_top_monitor => { root.snap_top_monitor(); }
             poll_vps_now => { root.poll_vps_now(); } reload_assets => { root.reload_assets(); }
@@ -513,6 +522,7 @@ export component MainWindow inherits Window {
             open_wizard => { root.wizard_test_msg = ""; root.wizard_open = true; }
             open_create_agent => { root.onboarding_key = root.ai_groq_key; root.onboarding_error = ""; root.onboarding_open = true; }
             replay_splash => { root.replay_splash(); }
+            set_display_settings(m, r) => { root.set_display_settings(m, r); }
         }
 
         if root.active_view == 5 : StudyView {
@@ -672,22 +682,14 @@ export component MainWindow inherits Window {
 
     // Smooth Tree-Peek Launch Splash Intro (top-most layer, fades cleanly into app)
     if root.splash_active : SplashScreen {
-        x: 0px; y: 0px; width: root.width; height: root.height;
-        miffy_x: root.splash_miffy_x;
-        miffy_y: root.splash_miffy_y;
-        miffy_scale: root.splash_miffy_scale;
-        in_front: root.splash_in_front;
-        walk_frame: root.splash_walk_frame;
-        title_opacity: root.splash_title_opacity;
-        overlay_opacity: root.splash_overlay_opacity;
-        has_bg: root.splash_has_bg; bg_img: root.splash_bg;
-        has_tree: root.splash_has_tree; tree_img: root.splash_tree;
-        has_sprites: root.splash_has_sprites;
-        sprite_idle: root.splash_idle;
-        sprite_walk1: root.splash_walk1;
-        sprite_walk2: root.splash_walk2;
+        current_frame: root.splash_frame;
+        show_video: root.splash_show_video;
+        bloom_progress: root.splash_bloom_progress;
+        cream_opacity: root.splash_cream_opacity;
+        reveal_progress: root.splash_reveal_progress;
         skip_splash => { root.skip_splash(); }
     }
 }
+
 
 

@@ -1,0 +1,699 @@
+﻿import { BotItem, PackRow, AgentCardItem, LogEntry, ProcessItem, SoundscapeItem, CalDayCell, CalEventItem, CalFeedItem, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem } from "types.slint";
+import { TopBar } from "top_bar.slint";
+import { LeftSidebar } from "left_sidebar.slint";
+import { RoomCard } from "room_card.slint";
+import { ChatDrawer } from "chat_drawer.slint";
+import { AgentsView } from "agents_view.slint";
+import { LogsView } from "logs_view.slint";
+import { TaskManagerView } from "task_manager.slint";
+import { StudyView } from "study_view.slint";
+import { CalendarView } from "calendar_view.slint";
+import { TasksView } from "tasks_view.slint";
+import { StickyWallView } from "sticky_wall.slint";
+import { NotebookView } from "notebook_view.slint";
+import { SettingsView } from "settings_view.slint";
+import { OnboardingModal } from "onboarding_modal.slint";
+import { ConnectionsWizardModal } from "connections_wizard.slint";
+import { SplashScreen } from "splash_screen.slint";
+import { WelcomeGate } from "welcome_gate.slint";
+
+export { BotItem, PackRow, AgentCardItem, LogEntry, ProcessItem, SoundscapeItem, CalDayCell, CalEventItem, CalFeedItem, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem }
+
+export component MainWindow inherits Window {
+    title: "Miffy HQ";
+    in-out property <image> app_icon;
+    in-out property <bool> has_app_icon: false;
+    in-out property <bool> onboarding_complete: true;
+    in-out property <bool> splash_active: true;
+    in-out property <float> splash_miffy_x: 0.42;
+    in-out property <float> splash_miffy_y: 0.78;
+    in-out property <float> splash_miffy_scale: 0.26;
+    in-out property <bool> splash_in_front: false;
+    in-out property <int> splash_walk_frame: 0;
+    in-out property <float> splash_title_opacity: 0.0;
+    in-out property <float> splash_overlay_opacity: 1.0;
+    in-out property <bool> splash_has_bg: false;
+    in-out property <image> splash_bg;
+    in-out property <bool> splash_has_tree: false;
+    in-out property <image> splash_tree;
+    in-out property <bool> splash_has_sprites: false;
+    in-out property <string> nb_active_title: "Engineering Study";
+    in-out property <string> nb_status: "";
+    in-out property <[NotebookItem]> nb_notebooks: [];
+    in-out property <[NbSourceItem]> nb_sources: [];
+    in-out property <[NbChatItem]> nb_chat: [];
+    in-out property <[NbNoteItem]> nb_notes: [];
+    in-out property <string> nb_note_title: "";
+    in-out property <string> nb_note_body: "";
+    in-out property <string> nb_note_solution: "";
+    in-out property <bool> nb_note_has_diagram: false;
+    in-out property <image> nb_note_diagram;
+    in-out property <bool> nb_show_solution: false;
+    in-out property <image> splash_idle;
+    in-out property <image> splash_walk1;
+    in-out property <image> splash_walk2;
+    icon: root.app_icon;
+    preferred-width: 1400px; preferred-height: 860px; min-width: 960px; min-height: 620px;
+
+    in-out property <bool> is_night: false;
+    in-out property <bool> auto_theme: true;
+    in-out property <bool> start_at_login: false;
+    in-out property <bool> pin_awake: false;
+    in-out property <bool> sidebar_open: false;
+    in-out property <bool> vps_live: false;
+    in-out property <int> active_view: 0; // 0=Dash 1=Agents 2=Logs 3=TaskMgr 4=Settings 5=Study 6=Cal 7=Tasks 8=Sticky
+    in-out property <string> log_filter: "All";
+    in-out property <float> anim_phase: 0.0;
+
+    // Settings, Studio & Profile
+    in-out property <int> settings_tab: 0;
+    in-out property <float> shirt_hue: 22.0;
+    in-out property <float> shirt_sat: 0.85;
+    in-out property <float> shirt_val: 0.92;
+    in-out property <string> shirt_hex: "#EB7223";
+    in-out property <color> shirt_pure_hue: #FF5E00;
+    in-out property <color> shirt_color: #EB7223;
+    in-out property <int> studio_agent_idx: 0;
+    in-out property <string> studio_agent_id: "developer";
+    in-out property <string> studio_agent_name: "Developer";
+    in-out property <string> studio_agent_room: "Coding Lab";
+    in-out property <string> studio_pack_name: "coder";
+    in-out property <bool> studio_is_default_pack: false;
+    in-out property <bool> studio_can_remove: true;
+    in-out property <bool> studio_has_room: false;
+    in-out property <image> studio_room_preview;
+    in-out property <bool> studio_has_avatar: false;
+    in-out property <image> studio_avatar_preview;
+    in-out property <[PackOptionItem]> studio_pack_options: [];
+    in-out property <[UserAvatarOption]> user_avatar_options: [];
+    in-out property <string> profile_status: "";
+    in-out property <string> ai_provider: "groq";
+    in-out property <string> ai_groq_key: "";
+    in-out property <string> ai_groq_model: "openai/gpt-oss-120b";
+    in-out property <string> ai_ollama_url: "http://127.0.0.1:11434/v1";
+    in-out property <string> ai_ollama_model: "llama3.2";
+    in-out property <string> ai_status: "";
+    in-out property <bool> onboarding_open: false;
+    in-out property <bool> onboarding_verifying: false;
+    in-out property <string> onboarding_error: "";
+    in-out property <string> onboarding_key: "";
+    in-out property <bool> wizard_open: false;
+    in-out property <bool> wizard_testing: false;
+    in-out property <bool> wizard_test_ok: false;
+    in-out property <string> wizard_test_msg: "";
+    in-out property <string> wizard_ssh_key: "";
+    in-out property <string> vps_ssh_host: "";
+    in-out property <string> vps_ssh_key: "";
+    in-out property <string> display_mode: "borderless";
+    in-out property <string> window_resolution: "auto";
+
+    in-out property <string> clock_text: "--:--";
+    in-out property <string> live_subtitle: "Oracle-VPS & Localhost";
+    in-out property <string> cpu_pill: "CPU 0%";
+    in-out property <string> ram_pill: "RAM 0/0 GB";
+    in-out property <string> gpu_pill: "GPU N/A";
+    in-out property <string> cpu_detail: "0.0%";
+    in-out property <string> ram_detail: "0.0 / 0.0 GB";
+    in-out property <string> gpu_name: "Detecting AMD GPU...";
+    in-out property <string> gpu_vram_text: "0 / 0 MB";
+    in-out property <string> net_detail: "RX 0 KB/s  •  TX 0 KB/s";
+    in-out property <string> monitor_info: "Detecting monitors...";
+    in-out property <string> vps_status: "Oracle VPS: set [vps].ssh_host in data/config.toml";
+    in-out property <string> assets_status: "Assets: 0 images loaded";
+    in-out property <string> sort_mode: "cpu";
+    in-out property <string> task_action_status: "";
+    in-out property <string> hermes_status: "Sleeping (Zzz)";
+
+    // Study Timer & In-App Audio
+    in-out property <bool> study_has_bg: false;
+    in-out property <image> study_bg;
+    in-out property <string> study_theme_name: "Study Room";
+    in-out property <string> study_time_text: "00:00:00";
+    in-out property <string> study_mode: "stopwatch";
+    in-out property <string> study_mode_label: "Default";
+    in-out property <bool> study_running: false;
+    in-out property <int> study_custom_mins: 45;
+    in-out property <string> study_subject: "General Focus";
+    in-out property <string> study_today_text: "0h 0m";
+    in-out property <string> study_streak_text: "0 days";
+    in-out property <string> study_week_text: "0h 0m";
+    in-out property <string> audio_status_text: "Ready — pick a soundscape";
+    in-out property <bool> audio_playing: false;
+    in-out property <int> audio_volume_pct: 70;
+    in-out property <bool> audio_loop: true;
+    in-out property <[SoundscapeItem]> soundscapes: [];
+
+    // Calendar
+    in-out property <int> cal_theme_idx: 0;
+    in-out property <string> cal_theme_name: "Warm Cream";
+    in-out property <string> cal_month_title: "December 2026";
+    in-out property <string> cal_selected_date: "2026-12-08";
+    in-out property <string> cal_selected_label: "Tue, Dec 08";
+    in-out property <string> cal_category_filter: "All";
+    in-out property <string> cal_sync_status: "";
+    in-out property <int> cal_today_count: 0;
+    in-out property <[CalDayCell]> cal_days: [];
+    in-out property <[CalEventItem]> cal_selected_events: [];
+    in-out property <[CalEventItem]> cal_yesterday_events: [];
+    in-out property <[CalFeedItem]> cal_feeds: [];
+
+    // Tasks & Exam Radar
+    in-out property <string> tasks_filter: "all";
+    in-out property <int> tasks_my_day_count: 0;
+    in-out property <int> tasks_next7_count: 0;
+    in-out property <int> tasks_all_count: 0;
+    in-out property <int> tasks_school_count: 0;
+    in-out property <int> tasks_personal_count: 0;
+    in-out property <int> tasks_projects_count: 0;
+    in-out property <int> tasks_exams_count: 0;
+    in-out property <[ExamCardItem]> exam_radar: [];
+    in-out property <[TaskCardItem]> tasks_today: [];
+    in-out property <[TaskCardItem]> tasks_tomorrow: [];
+    in-out property <[TaskCardItem]> tasks_upcoming: [];
+
+    // Sticky Wall
+    in-out property <int> sticky_board_id: 1;
+    in-out property <string> sticky_board_name: "Miffy HQ Roadmap";
+    in-out property <int> sticky_new_color: 1;
+    in-out property <bool> sticky_connect_mode: false;
+    in-out property <string> sticky_status: "";
+    in-out property <[StickyBoardItem]> sticky_boards: [];
+    in-out property <[StickyCardItem]> sticky_cards: [];
+    in-out property <[StickyEdgeItem]> sticky_edges: [];
+
+    // Chat, Profile & Bot Roster
+    in-out property <bool> drawer_open: false;
+    in-out property <int> selected_bot_idx: 0;
+    in-out property <string> selected_bot_name: "Developer";
+    in-out property <string> selected_bot_room: "Coding Lab";
+    in-out property <bool> selected_bot_has_avatar: false;
+    in-out property <image> selected_bot_avatar;
+    in-out property <string> user_name: "You";
+    in-out property <string> user_initial: "Y";
+    in-out property <bool> has_user_avatar: false;
+    in-out property <image> user_avatar;
+    in-out property <string> chat_context_hint: "Live PC & VPS overview attached";
+    in-out property <[BotItem]> bots: [];
+    in-out property <[BotItem]> top_bots: [];
+    in-out property <[BotItem]> bottom_bots: [];
+    in-out property <int> agent_count: 5;
+    in-out property <bool> can_add_agent: true;
+    in-out property <[PackRow]> pack_rows: [];
+    in-out property <[AgentCardItem]> agent_cards: [];
+    in-out property <[LogEntry]> log_entries: [];
+    in-out property <[ProcessItem]> processes: [];
+    in-out property <[ChatMsg]> chat_messages: [];
+
+    callback toggle_theme();
+    callback toggle_auto_theme();
+    callback toggle_startup();
+    callback toggle_pin_awake();
+    callback snap_top_monitor();
+    callback poll_vps_now();
+    callback reload_assets();
+    callback set_log_filter(string);
+    callback select_bot(int);
+    callback send_chat(string);
+    callback set_sort_mode(string);
+    callback set_proc_filter(string);
+    callback end_process(int, string, bool);
+
+    callback studio_select_agent(int);
+    callback studio_set_pack(string);
+    callback studio_rename_agent(string, string);
+    callback set_shirt_hsv(float, float, float);
+    callback set_shirt_hex(string);
+    callback set_user_name(string);
+    callback select_user_avatar(string);
+    callback import_user_avatar();
+    callback save_ai_config(string, string, string, string, string);
+    callback open_groq_signup();
+    callback verify_and_create_agent(string, string, string, string, string);
+    callback wizard_browse_key();
+    callback wizard_test(ConnectionDraft);
+    callback wizard_create(ConnectionDraft);
+    callback save_vps_config(string, string);
+    callback skip_splash();
+    callback replay_splash();
+    callback set_display_settings(string, string);
+    callback bypass_onboarding();
+    callback nb_create(string);
+    callback nb_select(int);
+    callback nb_add_source(string, string);
+    callback nb_import_file();
+    callback nb_toggle_source(int);
+    callback nb_delete_source(int);
+    callback nb_ask(string);
+    callback nb_generate_studio(string);
+    callback nb_generate_picture_problem(string);
+    callback nb_select_note(int);
+    callback nb_delete_note(int);
+    callback nb_poll_pending();
+    callback add_agent();
+    callback remove_agent(string);
+
+    callback study_set_mode(string);
+    callback study_adjust_custom(int);
+    callback study_toggle_run();
+    callback study_reset();
+    callback study_save_session();
+    callback study_set_subject(string);
+    callback study_cycle_theme(int);
+    callback audio_play_track(string);
+    callback audio_toggle_pause();
+    callback audio_stop();
+    callback audio_adjust_volume(float);
+    callback audio_toggle_loop();
+    callback audio_add_stream(string, string);
+
+    callback cal_shift_month(int);
+    callback cal_jump_today();
+    callback cal_select_date(string);
+    callback cal_set_filter(string);
+    callback cal_cycle_theme();
+    callback cal_add_event(string, string, string, string);
+    callback cal_delete_event(int);
+    callback cal_add_feed(string, string, string);
+    callback cal_delete_feed(int);
+    callback cal_sync_now();
+
+    callback tasks_set_filter(string);
+    callback tasks_add(string, string, string);
+    callback tasks_add_exam(string, string, string);
+    callback tasks_toggle(int);
+    callback tasks_delete(int);
+    callback tasks_refresh();
+
+    callback sticky_select_board(int);
+    callback sticky_create_board(string);
+    callback sticky_set_color(int);
+    callback sticky_toggle_connect();
+    callback sticky_add_card();
+    callback sticky_move_card(int, float, float);
+    callback sticky_commit_pos(int);
+    callback sticky_update_card(int, string, string, string, string, int);
+    callback sticky_toggle_check(int, int);
+    callback sticky_delete_card(int);
+    callback sticky_connect_click(int);
+    callback sticky_delete_edge(int);
+    callback sticky_clear_board();
+
+    property <color> bg_primary: root.is_night ? #111725 : #FAF5EB;
+    property <color> bg_panel: root.is_night ? #1A2234 : #EEDCC6;
+    property <color> border_col: root.is_night ? #2C3852 : #C8A882;
+    property <color> text_primary: root.is_night ? #F1F5F9 : #3A2E25;
+    property <color> text_muted: root.is_night ? #94A3B8 : #6E5D4F;
+    property <color> accent_col: root.is_night ? #E89B4C : #7FA384;
+
+    background: root.bg_primary;
+
+    VerticalLayout {
+        padding: 12px; spacing: 10px;
+
+        TopBar {
+            is_night: root.is_night; sidebar_open: root.sidebar_open; vps_live: root.vps_live;
+            active_view: root.active_view; live_subtitle: root.live_subtitle;
+            toggle_sidebar => { root.sidebar_open = !root.sidebar_open; }
+            select_view(v) => { root.active_view = v; root.sidebar_open = false; }
+            toggle_theme => { root.toggle_theme(); }
+        }
+
+        if root.active_view == 0 : VerticalLayout {
+            vertical-stretch: 1; spacing: 10px;
+            HorizontalLayout {
+                vertical-stretch: 1; spacing: 10px;
+                if root.agent_count == 0 : Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 14px;
+                    background: root.is_night ? #151D2F : #F4ECDF;
+                    border-width: 1.5px;
+                    border-color: root.border_col;
+
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 14px;
+                        padding: 36px;
+
+                        Text {
+                            text: "Welcome to Miffy HQ";
+                            font-size: 24px; font-weight: 700; color: root.text_primary;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: "Your cozy desktop headquarters is ready. Create your first AI companion to manage tasks, exams, calendar events, and focus sessions.";
+                            font-size: 13px; color: root.text_muted;
+                            horizontal-alignment: center; wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            alignment: center;
+                            Rectangle {
+                                height: 46px; border-radius: 23px; background: root.accent_col;
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.onboarding_key = root.ai_groq_key; root.onboarding_error = "";
+                                        root.onboarding_open = true;
+                                    }
+                                }
+                                HorizontalLayout {
+                                    padding-left: 26px; padding-right: 26px;
+                                    Text {
+                                        text: "+ Create Your First AI Agent (Groq)";
+                                        font-size: 14px; font-weight: 700; color: #FFFFFF;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                            Rectangle { width: 10px; background: transparent; }
+                            Rectangle {
+                                height: 46px; border-radius: 23px;
+                                background: root.bg_panel; border-width: 1.5px; border-color: root.border_col;
+                                TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.wizard_test_msg = ""; root.wizard_open = true; }
+                                }
+                                HorizontalLayout {
+                                    padding-left: 20px; padding-right: 20px;
+                                    Text {
+                                        text: "Connect OpenClaw / Hermes / SSH";
+                                        font-size: 13px; font-weight: 700; color: root.text_primary;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if root.agent_count > 0 : VerticalLayout {
+                    horizontal-stretch: 1; spacing: 10px;
+                    HorizontalLayout {
+                        vertical-stretch: 1; spacing: 10px;
+                        for b in root.top_bots : RoomCard {
+                            horizontal-stretch: 1; bot: b; is_night: root.is_night; anim_phase: root.anim_phase;
+                            selected: root.drawer_open && root.selected_bot_idx == b.bot_idx;
+                            clicked => { root.select_bot(b.bot_idx); }
+                        }
+                    }
+                    if root.bottom_bots.length > 0 : HorizontalLayout {
+                        vertical-stretch: 1; spacing: 10px;
+                        for b in root.bottom_bots : RoomCard {
+                            horizontal-stretch: 1; bot: b; is_night: root.is_night; anim_phase: root.anim_phase;
+                            selected: root.drawer_open && root.selected_bot_idx == b.bot_idx;
+                            clicked => { root.select_bot(b.bot_idx); }
+                        }
+                    }
+                }
+                if root.drawer_open : ChatDrawer {
+                    is_night: root.is_night; bot_name: root.selected_bot_name; bot_room: root.selected_bot_room;
+                    hermes_status: root.hermes_status; context_hint: root.chat_context_hint; messages: root.chat_messages;
+                    has_bot_avatar: root.selected_bot_has_avatar; bot_avatar: root.selected_bot_avatar;
+                    has_user_avatar: root.has_user_avatar; user_avatar: root.user_avatar; user_initial: root.user_initial;
+                    close_drawer => { root.drawer_open = false; } send_chat(msg) => { root.send_chat(msg); }
+                }
+            }
+            if root.agent_count > 0 : HorizontalLayout {
+                height: 74px; spacing: 8px;
+                for bot[idx] in root.bots : Rectangle {
+                    horizontal-stretch: 1; border-radius: 12px;
+                    background: root.is_night ? #192235 : #F3E8D8;
+                    border-width: root.selected_bot_idx == idx && root.drawer_open ? 2px : 1.5px;
+                    border-color: root.selected_bot_idx == idx && root.drawer_open ? root.accent_col : root.border_col;
+                    TouchArea { mouse-cursor: pointer; clicked => { root.select_bot(idx); } }
+
+                    HorizontalLayout {
+                        padding: 9px; spacing: 10px;
+                        Rectangle {
+                            width: 52px; height: 52px; y: 2px; border-radius: 10px;
+                            background: root.is_night ? #111827 : #FAF5EB;
+                            border-width: 1px; border-color: root.border_col; clip: true;
+                            if bot.has_avatar : Image { width: 100%; height: 100%; source: bot.avatar; image-fit: cover; }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1; alignment: center; spacing: 3px;
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: bot.name; font-size: 13px; font-weight: 700; color: root.text_primary; vertical-alignment: center; overflow: elide; }
+                                Rectangle {
+                                    height: 18px; border-radius: 9px;
+                                    background: bot.status == "ACTIVE" ? #5E9B6E
+                                              : bot.status == "ALERT" ? #D95B5B
+                                              : bot.status == "WAKING" ? #E89B4C
+                                              : (root.is_night ? #26334D : #E4D5C0);
+                                    HorizontalLayout {
+                                        padding-left: 7px; padding-right: 7px;
+                                        Text {
+                                            text: bot.status; font-size: 9px; font-weight: 700; vertical-alignment: center;
+                                            color: (bot.status == "ACTIVE" || bot.status == "ALERT" || bot.status == "WAKING") ? #FFFFFF : root.text_muted;
+                                        }
+                                    }
+                                }
+                            }
+                            Text { text: "Last: " + bot.last_run; font-size: 10px; color: root.text_muted; overflow: elide; }
+                            Text { text: "Next: " + bot.next_run; font-size: 10px; color: root.text_muted; overflow: elide; }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.active_view == 1 : AgentsView {
+            vertical-stretch: 1; is_night: root.is_night; agent_cards: root.agent_cards;
+            can_add_agent: root.can_add_agent;
+            open_agent_chat(idx) => { root.active_view = 0; root.select_bot(idx); }
+            open_wizard => { root.wizard_test_msg = ""; root.wizard_open = true; }
+            open_create_agent => { root.onboarding_key = root.ai_groq_key; root.onboarding_error = ""; root.onboarding_open = true; }
+        }
+
+        if root.active_view == 2 : LogsView {
+            vertical-stretch: 1; is_night: root.is_night; log_filter: root.log_filter;
+            vps_status: root.vps_status; log_entries: root.log_entries;
+            set_log_filter(f) => { root.log_filter = f; root.set_log_filter(f); }
+            poll_vps_now => { root.poll_vps_now(); }
+        }
+
+        if root.active_view == 3 : TaskManagerView {
+            vertical-stretch: 1; is_night: root.is_night;
+            cpu_detail: root.cpu_detail; ram_detail: root.ram_detail; gpu_name: root.gpu_name;
+            gpu_vram_text: root.gpu_vram_text; net_detail: root.net_detail; sort_mode: root.sort_mode;
+            action_status: root.task_action_status; processes: root.processes;
+            set_sort_mode(m) => { root.set_sort_mode(m); } set_proc_filter(q) => { root.set_proc_filter(q); }
+            end_process(pid, name, force) => { root.end_process(pid, name, force); }
+        }
+
+        if root.active_view == 4 : SettingsView {
+            vertical-stretch: 1; is_night: root.is_night; active_tab <=> root.settings_tab;
+            auto_theme: root.auto_theme; start_at_login: root.start_at_login; pin_awake: root.pin_awake;
+            monitor_info: root.monitor_info; vps_status: root.vps_status; assets_status: root.assets_status;
+            agent_count: root.agent_count; can_add_agent: root.can_add_agent; pack_rows: root.pack_rows;
+            studio_agent_idx: root.studio_agent_idx; studio_agent_id: root.studio_agent_id;
+            studio_agent_name <=> root.studio_agent_name; studio_agent_room <=> root.studio_agent_room;
+            studio_pack_name: root.studio_pack_name; studio_is_default_pack: root.studio_is_default_pack;
+            studio_can_remove: root.studio_can_remove; studio_has_room: root.studio_has_room;
+            studio_room_preview: root.studio_room_preview; studio_has_avatar: root.studio_has_avatar;
+            studio_avatar_preview: root.studio_avatar_preview; studio_pack_options: root.studio_pack_options;
+            shirt_hue: root.shirt_hue; shirt_sat: root.shirt_sat; shirt_val: root.shirt_val;
+            shirt_hex <=> root.shirt_hex; shirt_pure_hue: root.shirt_pure_hue; shirt_color: root.shirt_color;
+            user_name <=> root.user_name; user_initial: root.user_initial;
+            has_user_avatar: root.has_user_avatar; user_avatar: root.user_avatar;
+            user_avatar_options: root.user_avatar_options; profile_status: root.profile_status;
+            ai_provider <=> root.ai_provider; ai_groq_key <=> root.ai_groq_key; ai_groq_model <=> root.ai_groq_model;
+            ai_ollama_url <=> root.ai_ollama_url; ai_ollama_model <=> root.ai_ollama_model; ai_status: root.ai_status;
+            vps_ssh_host <=> root.vps_ssh_host; vps_ssh_key <=> root.vps_ssh_key;
+            display_mode <=> root.display_mode; window_resolution <=> root.window_resolution;
+            toggle_auto_theme => { root.toggle_auto_theme(); } toggle_startup => { root.toggle_startup(); }
+            toggle_pin_awake => { root.toggle_pin_awake(); } snap_top_monitor => { root.snap_top_monitor(); }
+            poll_vps_now => { root.poll_vps_now(); } reload_assets => { root.reload_assets(); }
+            studio_select_agent(i) => { root.studio_select_agent(i); }
+            studio_set_pack(p) => { root.studio_set_pack(p); }
+            studio_rename_agent(n, r) => { root.studio_rename_agent(n, r); }
+            add_agent => { root.add_agent(); } remove_agent(id) => { root.remove_agent(id); }
+            set_shirt_hsv(h, s, v) => { root.set_shirt_hsv(h, s, v); }
+            set_shirt_hex(hx) => { root.set_shirt_hex(hx); }
+            set_user_name(n) => { root.set_user_name(n); }
+            select_user_avatar(f) => { root.select_user_avatar(f); }
+            import_user_avatar => { root.import_user_avatar(); }
+            save_ai_config(pr, k, gm, u, om) => { root.save_ai_config(pr, k, gm, u, om); }
+            save_vps_config(h, k) => { root.save_vps_config(h, k); }
+            open_wizard => { root.wizard_test_msg = ""; root.wizard_open = true; }
+            open_create_agent => { root.onboarding_key = root.ai_groq_key; root.onboarding_error = ""; root.onboarding_open = true; }
+            replay_splash => { root.replay_splash(); }
+            set_display_settings(m, r) => { root.set_display_settings(m, r); }
+        }
+
+        if root.active_view == 5 : StudyView {
+            vertical-stretch: 1; is_night: root.is_night;
+            has_bg: root.study_has_bg; bg_image: root.study_bg; theme_name: root.study_theme_name;
+            time_text: root.study_time_text; mode: root.study_mode; mode_label: root.study_mode_label;
+            running: root.study_running; custom_mins: root.study_custom_mins; subject: root.study_subject;
+            today_text: root.study_today_text; streak_text: root.study_streak_text; week_text: root.study_week_text;
+            audio_status: root.audio_status_text; audio_playing: root.audio_playing;
+            audio_volume_pct: root.audio_volume_pct; audio_loop: root.audio_loop; soundscapes: root.soundscapes;
+            set_mode(m) => { root.study_set_mode(m); } adjust_custom(d) => { root.study_adjust_custom(d); }
+            toggle_run => { root.study_toggle_run(); } reset_timer => { root.study_reset(); }
+            save_session => { root.study_save_session(); } set_subject(s) => { root.study_set_subject(s); }
+            cycle_theme(d) => { root.study_cycle_theme(d); } play_track(id) => { root.audio_play_track(id); }
+            toggle_audio_pause => { root.audio_toggle_pause(); } stop_audio => { root.audio_stop(); }
+            adjust_volume(d) => { root.audio_adjust_volume(d); } toggle_loop => { root.audio_toggle_loop(); }
+            add_stream(t, u) => { root.audio_add_stream(t, u); }
+        }
+
+        if root.active_view == 6 : CalendarView {
+            vertical-stretch: 1; is_night: root.is_night;
+            theme_idx: root.cal_theme_idx; theme_name: root.cal_theme_name;
+            month_title: root.cal_month_title; selected_date: root.cal_selected_date;
+            selected_label: root.cal_selected_label; category_filter: root.cal_category_filter;
+            sync_status: root.cal_sync_status; days: root.cal_days;
+            selected_events: root.cal_selected_events; yesterday_events: root.cal_yesterday_events;
+            feeds: root.cal_feeds;
+            shift_month(d) => { root.cal_shift_month(d); } jump_today => { root.cal_jump_today(); }
+            select_date(d) => { root.cal_select_date(d); } set_filter(f) => { root.cal_set_filter(f); }
+            cycle_theme => { root.cal_cycle_theme(); } add_event(t, d, tm, c) => { root.cal_add_event(t, d, tm, c); }
+            delete_event(id) => { root.cal_delete_event(id); } add_feed(p, l, u) => { root.cal_add_feed(p, l, u); }
+            delete_feed(id) => { root.cal_delete_feed(id); } sync_now => { root.cal_sync_now(); }
+        }
+
+        if root.active_view == 7 : TasksView {
+            vertical-stretch: 1; is_night: root.is_night;
+            active_filter: root.tasks_filter;
+            my_day_count: root.tasks_my_day_count; next7_count: root.tasks_next7_count;
+            all_count: root.tasks_all_count; school_count: root.tasks_school_count;
+            personal_count: root.tasks_personal_count; projects_count: root.tasks_projects_count;
+            exams_count: root.tasks_exams_count;
+            exam_radar: root.exam_radar;
+            today_items: root.tasks_today; tomorrow_items: root.tasks_tomorrow; upcoming_items: root.tasks_upcoming;
+            set_filter(f) => { root.tasks_set_filter(f); }
+            add_task(t, b, l) => { root.tasks_add(t, b, l); }
+            add_exam(t, d, c) => { root.tasks_add_exam(t, d, c); }
+            toggle_task(id) => { root.tasks_toggle(id); }
+            delete_task(id) => { root.tasks_delete(id); }
+        }
+
+        if root.active_view == 8 : StickyWallView {
+            vertical-stretch: 1; is_night: root.is_night;
+            active_board_id: root.sticky_board_id; board_name: root.sticky_board_name;
+            new_color_idx: root.sticky_new_color; connect_mode: root.sticky_connect_mode;
+            status_text: root.sticky_status; boards: root.sticky_boards;
+            cards: root.sticky_cards; edges: root.sticky_edges;
+            select_board(id) => { root.sticky_select_board(id); }
+            create_board(n) => { root.sticky_create_board(n); }
+            set_new_color(i) => { root.sticky_set_color(i); }
+            toggle_connect => { root.sticky_toggle_connect(); }
+            add_card => { root.sticky_add_card(); }
+            move_card(id, x, y) => { root.sticky_move_card(id, x, y); }
+            commit_pos(id) => { root.sticky_commit_pos(id); }
+            update_card(id, t, i1, i2, i3, c) => { root.sticky_update_card(id, t, i1, i2, i3, c); }
+            toggle_check(id, s) => { root.sticky_toggle_check(id, s); }
+            delete_card(id) => { root.sticky_delete_card(id); }
+            connect_click(id) => { root.sticky_connect_click(id); }
+            delete_edge(id) => { root.sticky_delete_edge(id); }
+            clear_board => { root.sticky_clear_board(); }
+        }
+
+        if root.active_view == 9 : NotebookView {
+            vertical-stretch: 1; is_night: root.is_night;
+            active_title: root.nb_active_title; status_text: root.nb_status;
+            notebooks: root.nb_notebooks; sources: root.nb_sources;
+            chat_items: root.nb_chat; notes: root.nb_notes;
+            note_title: root.nb_note_title; note_body: root.nb_note_body;
+            note_solution: root.nb_note_solution; note_has_diagram: root.nb_note_has_diagram;
+            note_diagram: root.nb_note_diagram; show_solution <=> root.nb_show_solution;
+            create_notebook(t) => { root.nb_create(t); }
+            select_notebook(id) => { root.nb_select(id); }
+            add_source(t, b) => { root.nb_add_source(t, b); }
+            import_file => { root.nb_import_file(); }
+            toggle_source(id) => { root.nb_toggle_source(id); }
+            delete_source(id) => { root.nb_delete_source(id); }
+            ask_question(q) => { root.nb_ask(q); }
+            generate_studio(k) => { root.nb_generate_studio(k); }
+            generate_picture_problem(tp) => { root.nb_generate_picture_problem(tp); }
+            select_note(id) => { root.nb_select_note(id); }
+            delete_note(id) => { root.nb_delete_note(id); }
+        }
+    }
+
+    if root.sidebar_open : Rectangle {
+        x: 0px; y: 78px; width: root.width; height: root.height - 78px; background: #00000044;
+        TouchArea { clicked => { root.sidebar_open = false; } }
+    }
+
+    LeftSidebar {
+        x: root.sidebar_open ? 12px : -280px; y: 80px; width: 264px; height: root.height - 92px;
+        animate x { duration: 220ms; easing: ease-out; }
+        is_night: root.is_night; active_view: root.active_view;
+        clock_text: root.clock_text; cpu_pill: root.cpu_pill; ram_pill: root.ram_pill; gpu_pill: root.gpu_pill;
+        user_name: root.user_name; user_initial: root.user_initial;
+        has_user_avatar: root.has_user_avatar; user_avatar: root.user_avatar;
+        study_running: root.study_running; cal_today_count: root.cal_today_count;
+        tasks_open_count: root.tasks_all_count; exams_count: root.exam_radar.length;
+        close_sidebar => { root.sidebar_open = false; }
+        select_view(v) => { root.active_view = v; root.sidebar_open = false; }
+        open_settings_tab(t) => { root.settings_tab = t; root.active_view = 4; root.sidebar_open = false; }
+    }
+    if root.onboarding_open : OnboardingModal {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        is_night: root.is_night;
+        can_add_agent: root.can_add_agent;
+        verifying: root.onboarding_verifying;
+        error_text: root.onboarding_error;
+        api_key_draft <=> root.onboarding_key;
+        open_groq_signup => { root.open_groq_signup(); }
+        verify_and_create(k, n, r, pk, ps) => { root.verify_and_create_agent(k, n, r, pk, ps); }
+        close_modal => { root.onboarding_open = false; }
+    }
+    if root.wizard_open : ConnectionsWizardModal {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        is_night: root.is_night;
+        can_add_agent: root.can_add_agent;
+        testing: root.wizard_testing;
+        test_ok: root.wizard_test_ok;
+        test_message: root.wizard_test_msg;
+        ssh_key_path <=> root.wizard_ssh_key;
+        browse_ssh_key => { root.wizard_browse_key(); }
+        test_connection(d) => { root.wizard_test(d); }
+        create_connection(d) => { root.wizard_create(d); }
+        close_modal => { root.wizard_open = false; }
+    }
+    // Mandatory 2-Step Welcome Gate (runs before workspace until Profile + First AI are set)
+    if !root.onboarding_complete : WelcomeGate {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        is_night: root.is_night;
+        has_app_icon: root.has_app_icon;
+        app_icon: root.app_icon;
+        user_name <=> root.user_name;
+        user_initial: root.user_initial;
+        has_user_avatar: root.has_user_avatar;
+        user_avatar: root.user_avatar;
+        user_avatar_options: root.user_avatar_options;
+        api_key_draft <=> root.onboarding_key;
+        verifying: root.onboarding_verifying;
+        error_text: root.onboarding_error;
+        save_profile_name(n) => { root.set_user_name(n); }
+        select_user_avatar(f) => { root.select_user_avatar(f); }
+        import_user_avatar => { root.import_user_avatar(); }
+        open_groq_signup => { root.open_groq_signup(); }
+        complete_onboarding(k, n, r, pk, ps) => { root.verify_and_create_agent(k, n, r, pk, ps); }
+        bypass_onboarding => { root.bypass_onboarding(); }
+    }
+
+    // Smooth Tree-Peek Launch Splash Intro (top-most layer, fades cleanly into app)
+    if root.splash_active : SplashScreen {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        miffy_x: root.splash_miffy_x;
+        miffy_y: root.splash_miffy_y;
+        miffy_scale: root.splash_miffy_scale;
+        in_front: root.splash_in_front;
+        walk_frame: root.splash_walk_frame;
+        title_opacity: root.splash_title_opacity;
+        overlay_opacity: root.splash_overlay_opacity;
+        has_bg: root.splash_has_bg; bg_img: root.splash_bg;
+        has_tree: root.splash_has_tree; tree_img: root.splash_tree;
+        has_sprites: root.splash_has_sprites;
+        sprite_idle: root.splash_idle;
+        sprite_walk1: root.splash_walk1;
+        sprite_walk2: root.splash_walk2;
+        skip_splash => { root.skip_splash(); }
+    }
+}
+
+
+

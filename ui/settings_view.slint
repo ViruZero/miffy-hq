@@ -74,6 +74,8 @@ export component SettingsView inherits Rectangle {
     in property <string> ai_status: "";
     in-out property <string> vps_ssh_host: "";
     in-out property <string> vps_ssh_key: "";
+    in-out property <string> display_mode: "borderless";
+    in-out property <string> window_resolution: "auto";
 
     callback toggle_auto_theme();
     callback toggle_startup();
@@ -96,6 +98,7 @@ export component SettingsView inherits Rectangle {
     callback open_wizard();
     callback open_create_agent();
     callback replay_splash();
+    callback set_display_settings(string, string);
 
     property <color> bg_panel: root.is_night ? #1A2234 : #F4ECDF;
     property <color> bg_card: root.is_night ? #121826 : #FBF7F0;
@@ -523,6 +526,57 @@ export component SettingsView inherits Rectangle {
             if root.active_tab == 3 : VerticalLayout {
                 padding: 20px; spacing: 14px; alignment: start;
                 Text { text: "System & Display"; font-size: 17px; font-weight: 700; color: root.text_main; }
+                    Rectangle {
+                        border-radius: 10px; background: root.bg_panel; border-width: 1px; border-color: root.border_col;
+                        VerticalLayout {
+                            padding: 14px; spacing: 10px;
+                            VerticalLayout {
+                                spacing: 2px;
+                                Text { text: "Display & Resolution"; font-size: 13px; font-weight: 700; color: root.text_main; }
+                                Text { text: "Switch between Fullscreen, Windowed Fullscreen, or a fixed laptop/desktop window size"; font-size: 11px; color: root.text_sub; }
+                            }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                for dm in [
+                                    { id: "borderless", lbl: "Windowed Fullscreen" },
+                                    { id: "fullscreen", lbl: "Fullscreen" },
+                                    { id: "windowed",   lbl: "Windowed" },
+                                ] : ToggleBtn {
+                                    horizontal-stretch: 1;
+                                    label: dm.lbl;
+                                    active: root.display_mode == dm.id;
+                                    bg_idle: root.bg_card; accent: root.accent; border_col: root.border_col; text_idle: root.text_main;
+                                    clicked => {
+                                        root.display_mode = dm.id;
+                                        root.set_display_settings(dm.id, root.window_resolution);
+                                    }
+                                }
+                            }
+                            if root.display_mode == "windowed" : VerticalLayout {
+                                spacing: 5px;
+                                Text { text: "Window Size Preset"; font-size: 10px; font-weight: 700; color: root.text_sub; }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    for res in [
+                                        { id: "auto",      lbl: "Auto-Fit" },
+                                        { id: "1280x720",  lbl: "1280x720" },
+                                        { id: "1440x900",  lbl: "1440x900" },
+                                        { id: "1600x900",  lbl: "1600x900" },
+                                        { id: "1920x1080", lbl: "1920x1080" },
+                                    ] : ToggleBtn {
+                                        horizontal-stretch: 1;
+                                        label: res.lbl;
+                                        active: root.window_resolution == res.id;
+                                        bg_idle: root.bg_card; accent: root.accent; border_col: root.border_col; text_idle: root.text_main;
+                                        clicked => {
+                                            root.window_resolution = res.id;
+                                            root.set_display_settings("windowed", res.id);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                 for item in [
                     { k: 0, title: "Auto Day / Night Schedule", sub: "Switch room lighting automatically at 7 AM / 7 PM", btn: root.auto_theme ? "Enabled" : "Manual", on: root.auto_theme },
@@ -555,6 +609,7 @@ export component SettingsView inherits Rectangle {
         }
     }
 }
+
 
 
 

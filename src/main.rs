@@ -1,4 +1,6 @@
-﻿mod app_state;
+﻿#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod app_state;
 mod assistant;
 mod audio_player;
 mod bots_ssh;
@@ -32,7 +34,7 @@ use chrono::Local;
 use config::{AgentConfig, MAX_AGENTS};
 use hermes_manager::HermesManager;
 use notebook::NotebookController;
-use slint::{ComponentHandle, PhysicalPosition, PhysicalSize, SharedString, Timer, TimerMode};
+use slint::{ComponentHandle, LogicalSize, PhysicalPosition, PhysicalSize, SharedString, Timer, TimerMode};
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -43,6 +45,44 @@ use study::StudyController;
 use tasks::TasksController;
 
 slint::include_modules!();
+
+fn parse_resolution(res: &str) -> (f32, f32) {
+    if let Some((w_s, h_s)) = res.split_once('x') {
+        if let (Ok(w), Ok(h)) = (w_s.trim().parse::<f32>(), h_s.trim().parse::<f32>()) {
+            return (w.clamp(960.0, 3840.0), h.clamp(600.0, 2160.0));
+        }
+    }
+    (1366.0, 820.0)
+}
+
+fn apply_display_settings(w: &MainWindow, win_cfg: &config::WindowConfig) {
+    match win_cfg.display_mode.as_str() {
+        "fullscreen" => {
+            w.window().set_maximized(false);
+            w.window().set_fullscreen(true);
+            w.set_monitor_info(SharedString::from("Display: Fullscreen"));
+        }
+        "windowed" => {
+            w.window().set_fullscreen(false);
+            w.window().set_maximized(false);
+            let (lw, lh) = parse_resolution(&win_cfg.resolution);
+            w.window().set_size(LogicalSize::new(lw, lh));
+            let label = if win_cfg.resolution == "auto" { "Auto-Fit (1366x820)" } else { win_cfg.resolution.as_str() };
+            w.set_monitor_info(SharedString::from(format!("Display: Windowed ({})", label)));
+        }
+        _ => {
+            w.window().set_fullscreen(false);
+            if win_cfg.monitor_preference == "top" {
+                if let Some(m) = window::find_top_monitor() {
+                    w.window().set_position(PhysicalPosition::new(m.left, m.top));
+                    w.window().set_size(PhysicalSize::new(m.width as u32, (m.height - 40).max(620) as u32));
+                }
+            }
+            w.window().set_maximized(true);
+            w.set_monitor_info(SharedString::from("Display: Windowed Fullscreen"));
+        }
+    }
+}
 
 fn apply_top_monitor(w: &MainWindow) {
     if let Some(m) = window::find_top_monitor() {
@@ -87,6 +127,16 @@ fn main() {
     let proc_filter = Arc::new(Mutex::new(String::new()));
     let studio_agent_idx = Rc::new(Cell::new(0usize));
     let splash_progress = Rc::new(Cell::new(0.0f32));
+    let splash_start = Rc::new(Cell::new(std::time::Instant::now()));
+    let splash_frames: Rc<Vec<slint::Image>> = Rc::new({
+        let mut paths: Vec<PathBuf> = std::fs::read_dir("assets/splash_frames")
+            .ok().into_iter().flatten()
+            .filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("png"))
+            .collect();
+        paths.sort();
+        paths.into_iter().filter_map(|p| slint::Image::load_from_path(&p).ok()).collect()
+    });
 
     let study_ctrl = Rc::new(RefCell::new(StudyController::new(db_path.clone(), PathBuf::from("assets"))));
     let cal_ctrl = Rc::new(RefCell::new(CalendarController::new(db_path.clone())));
@@ -108,6 +158,8 @@ fn main() {
         ui.set_ai_ollama_model(c.assistant.ollama_model.clone().into());
         ui.set_vps_ssh_host(c.vps.ssh_host.clone().into());
         ui.set_vps_ssh_key(c.vps.ssh_key_path.clone().into());
+        ui.set_display_mode(c.window.display_mode.clone().into());
+        ui.set_window_resolution(c.window.resolution.clone().into());
         ui.set_is_night(config::is_night_hour(config::current_local_hour(), c.theme.day_start_hour, c.theme.day_end_hour));
         ui.set_pack_rows(build_pack_rows(&c));
         let st = shared_bots.lock().unwrap().clone();
@@ -141,8 +193,15 @@ fn main() {
         let w2 = slint::Image::load_from_path(Path::new("assets/packs/default/walk_2.png")).unwrap_or_else(|_| idle.clone());
         ui.set_splash_idle(idle); ui.set_splash_walk1(w1); ui.set_splash_walk2(w2); ui.set_splash_has_sprites(true);
     }
+    if let Some(first) = splash_frames.first() { ui.set_splash_frame(first.clone()); }
     ui.set_assets_status(assets_status_text());
-    apply_top_monitor(&ui);
+    {
+        let w_init = ui.as_weak();
+        let win_cfg = cfg.lock().unwrap().window.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(u) = w_init.upgrade() { apply_display_settings(&u, &win_cfg); }
+        });
+    }
 
     { let h = hermes.clone(); std::thread::spawn(move || h.sync_initial_state()); }
 
@@ -163,10 +222,16 @@ fn main() {
         ui.on_skip_splash(move || { sp.set(1.0); if let Some(u) = w.upgrade() { u.set_splash_active(false); } });
     }
     {
-        let (w, sp) = (ui.as_weak(), splash_progress.clone());
+        let (w, st) = (ui.as_weak(), splash_start.clone());
         ui.on_replay_splash(move || {
-            sp.set(0.0);
-            if let Some(u) = w.upgrade() { u.set_splash_overlay_opacity(1.0); u.set_splash_active(true); }
+            st.set(std::time::Instant::now());
+            if let Some(u) = w.upgrade() {
+                u.set_splash_show_video(true);
+                u.set_splash_bloom_progress(0.0);
+                u.set_splash_cream_opacity(0.0);
+                u.set_splash_reveal_progress(0.0);
+                u.set_splash_active(true);
+            }
         });
     }
     {
@@ -372,6 +437,23 @@ fn main() {
     }
     { let w = ui.as_weak(); ui.on_snap_top_monitor(move || { if let Some(u) = w.upgrade() { apply_top_monitor(&u); } }); }
     {
+        let (w, c, p) = (ui.as_weak(), cfg.clone(), config_path.clone());
+        ui.on_set_display_settings(move |mode, res| {
+            let win_cfg = {
+                let mut g = c.lock().unwrap();
+                g.window.display_mode = mode.to_string();
+                g.window.resolution = res.to_string();
+                config::save_config(&g, &p);
+                g.window.clone()
+            };
+            if let Some(u) = w.upgrade() {
+                u.set_display_mode(win_cfg.display_mode.clone().into());
+                u.set_window_resolution(win_cfg.resolution.clone().into());
+                apply_display_settings(&u, &win_cfg);
+            }
+        });
+    }
+    {
         let (w, bots, c, sc, sidx) = (ui.as_weak(), shared_bots.clone(), cfg.clone(), study_ctrl.clone(), studio_agent_idx.clone());
         ui.on_reload_assets(move || {
             clear_sprite_cache();
@@ -538,23 +620,46 @@ fn main() {
         let (w, c, ticks, bots, sc, sidx, sp_prog) = (
             ui.as_weak(), cfg.clone(), tick_counter.clone(), shared_bots.clone(), study_ctrl.clone(), studio_agent_idx.clone(), splash_progress.clone(),
         );
+        let (st, sf_vec) = (splash_start.clone(), splash_frames.clone());
         anim_timer.start(TimerMode::Repeated, Duration::from_millis(33), move || {
             let t = ticks.get().wrapping_add(1);
             ticks.set(t);
             let Some(u) = w.upgrade() else { return; };
 
             if u.get_splash_active() {
-                let next_p = (sp_prog.get() + 0.015).min(1.0);
-                sp_prog.set(next_p);
-                let sf = splash::eval_splash(next_p);
-                u.set_splash_miffy_x(sf.miffy_x);
-                u.set_splash_miffy_y(sf.miffy_y);
-                u.set_splash_miffy_scale(sf.miffy_scale);
-                u.set_splash_in_front(sf.in_front);
-                u.set_splash_walk_frame(sf.walk_frame);
-                u.set_splash_title_opacity(sf.title_opacity);
-                u.set_splash_overlay_opacity(sf.overlay_opacity);
-                if next_p >= 1.0 { u.set_splash_active(false); }
+                let total = sf_vec.len();
+                if total == 0 {
+                    u.set_splash_active(false);
+                } else {
+                    let elapsed = st.get().elapsed().as_secs_f32();
+                    let video_dur = 3.0_f32;
+                    let flash_dur = 0.18_f32;  // snappy flash into pure white
+                    let hold_dur = 0.08_f32;   // brief punchy white hold
+                    let reveal_dur = 0.42_f32; // fast burst reveal into Hero Room
+
+                    if elapsed < video_dur {
+                        let idx = ((elapsed / video_dur) * total as f32) as usize;
+                        u.set_splash_frame(sf_vec[idx.min(total - 1)].clone());
+                        if elapsed >= video_dur - flash_dur {
+                            let p = ((elapsed - (video_dur - flash_dur)) / flash_dur).clamp(0.0, 1.0);
+                            let eased = p * p * p; // punchy ease-in
+                            u.set_splash_bloom_progress(eased);
+                            u.set_splash_cream_opacity(eased);
+                        }
+                    } else if elapsed < video_dur + hold_dur {
+                        u.set_splash_show_video(false);
+                        u.set_splash_cream_opacity(1.0);
+                        u.set_splash_reveal_progress(0.0);
+                    } else if elapsed < video_dur + hold_dur + reveal_dur {
+                        u.set_splash_show_video(false);
+                        let p = ((elapsed - (video_dur + hold_dur)) / reveal_dur).clamp(0.0, 1.0);
+                        let eased_out = 1.0 - (1.0 - p) * (1.0 - p);
+                        u.set_splash_cream_opacity((1.0 - eased_out * 1.25).clamp(0.0, 1.0));
+                        u.set_splash_reveal_progress(eased_out);
+                    } else {
+                        u.set_splash_active(false);
+                    }
+                }
             }
 
             let mut theme_flipped = false;
@@ -584,3 +689,5 @@ fn main() {
     study_ctrl.borrow_mut().shutdown();
     hermes.shutdown_on_exit();
 }
+
+

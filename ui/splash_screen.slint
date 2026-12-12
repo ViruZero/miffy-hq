@@ -1,110 +1,46 @@
-﻿export component SplashScreen inherits Rectangle {
-    in property <float> miffy_x: 0.42;
-    in property <float> miffy_y: 0.79;
-    in property <float> miffy_scale: 0.25;
-    in property <bool> in_front: false;
-    in property <int> walk_frame: 0;
-    in property <float> title_opacity: 0.0;
-    in property <float> overlay_opacity: 1.0;
-
-    in property <bool> has_bg: false;
-    in property <image> bg_img;
-    in property <bool> has_tree: false;
-    in property <image> tree_img;
-
-    in property <bool> has_sprites: false;
-    in property <image> sprite_idle;
-    in property <image> sprite_walk1;
-    in property <image> sprite_walk2;
-
+export component SplashScreen inherits Rectangle {
+    in property <image> current_frame;
+    in property <bool> show_video: true;
+    in property <float> bloom_progress: 0.0; // 0..1 fast zoom into white flash
+    in property <float> cream_opacity: 0.0;  // 0..1 pure white screen opacity
+    in property <float> reveal_progress: 0.0; // 0..1 post-white burst ring into room
     callback skip_splash();
 
-    property <length> sp_h: root.height * root.miffy_scale;
-    property <length> sp_x: root.width * root.miffy_x - root.sp_h / 2;
-    property <length> sp_y: root.height * root.miffy_y - root.sp_h;
-    property <image> active_sprite: root.walk_frame == 1 ? root.sprite_walk1
-                                  : root.walk_frame == 2 ? root.sprite_walk2
-                                  : root.sprite_idle;
-
-    opacity: root.overlay_opacity;
-    background: #0D7AD9;
+    width: 100%;
+    height: 100%;
     clip: true;
 
-    // LAYER 1: High-Quality Storybook Cartoon Terrain Background
-    if root.has_bg : Image {
-        x: 0px; y: 0px; width: 100%; height: 100%;
-        source: root.bg_img;
+    if root.show_video : Image {
+        source: root.current_frame;
         image-fit: cover;
-    }
-    if !root.has_bg : Rectangle {
-        x: 0px; y: 0px; width: 100%; height: 100%;
-        background: @linear-gradient(180deg, #0066CC 0%, #3399EE 62%, #47AD3B 62%, #3D9B33 100%);
-    }
-
-    // LAYER 2: MIFFY BEHIND TREE (peeking right, peeking left, and running out around right edge)
-    if root.has_sprites && !root.in_front : Image {
-        x: root.sp_x; y: root.sp_y;
-        width: root.sp_h; height: root.sp_h;
-        source: root.active_sprite;
-        image-fit: contain;
+        width: parent.width * (1.0 + 0.16 * root.bloom_progress);
+        height: parent.height * (1.0 + 0.16 * root.bloom_progress);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
     }
 
-    // LAYER 3: SOLID FOREGROUND TREE OBJECT (ground shadow + isolated cartoon tree)
+    // Pure white flash screen
     Rectangle {
-        x: root.width * 0.42 - root.height * 0.14;
-        y: root.height * 0.77;
-        width: root.height * 0.28;
-        height: root.height * 0.055;
-        border-radius: self.height / 2;
-        background: #1B4D17;
-        opacity: 0.28;
-    }
-    if root.has_tree : Image {
-        x: root.width * 0.42 - root.height * 0.27;
-        y: root.height * 0.06;
-        width: root.height * 0.54;
-        height: root.height * 0.74;
-        source: root.tree_img;
-        image-fit: contain;
-    }
-    if !root.has_tree : Rectangle {
-        x: root.width * 0.42 - root.height * 0.065;
-        y: root.height * 0.34;
-        width: root.height * 0.13; height: root.height * 0.46;
-        border-radius: 14px; background: #7A4F2F;
+        width: 100%;
+        height: 100%;
+        background: #FFFFFF;
+        opacity: root.cream_opacity;
     }
 
-    // LAYER 4: MIFFY IN FRONT OF TREE (sprinting straight into camera center)
-    if root.has_sprites && root.in_front : Rectangle {
-        x: root.width * root.miffy_x - root.sp_h * 0.26;
-        y: root.height * root.miffy_y - root.sp_h * 0.05;
-        width: root.sp_h * 0.52;
-        height: root.sp_h * 0.09;
-        border-radius: self.height / 2;
-        background: #10320E;
-        opacity: 0.24;
-    }
-    if root.has_sprites && root.in_front : Image {
-        x: root.sp_x; y: root.sp_y;
-        width: root.sp_h; height: root.sp_h;
-        source: root.active_sprite;
-        image-fit: contain;
-    }
-
-    // TITLE REVEAL
-    VerticalLayout {
-        x: 0px; y: root.height * 0.07;
-        width: parent.width;
-        alignment: start;
-        spacing: 3px;
-        opacity: root.title_opacity;
-
-        Text { text: "Miffy HQ"; font-size: 40px; font-weight: 800; color: #FFFFFF; horizontal-alignment: center; }
-        Text { text: "Your Cozy AI Workspace"; font-size: 14px; font-weight: 600; color: #FFF8D6; horizontal-alignment: center; }
+    // Post-white expanding light-ring burst (TFT arena-entry feel)
+    if !root.show_video && root.reveal_progress > 0.0 && root.reveal_progress < 1.0 : Rectangle {
+        width: parent.width * (0.15 + 1.65 * root.reveal_progress);
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        border-width: max(2px, 38px * (1.0 - root.reveal_progress));
+        border-color: #FFF4CC;
+        background: transparent;
+        opacity: (1.0 - root.reveal_progress) * 0.9;
     }
 
     TouchArea {
-        mouse-cursor: pointer;
         clicked => { root.skip_splash(); }
     }
 }

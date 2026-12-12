@@ -125,11 +125,13 @@ impl AppConfig {
 pub struct WindowConfig {
     pub monitor_preference: String,
     pub start_at_login: bool,
+    pub display_mode: String, // "borderless", "fullscreen", "windowed"
+    pub resolution: String,   // "auto", "1280x720", "1440x900", "1600x900", "1920x1080"
 }
 
 impl Default for WindowConfig {
     fn default() -> Self {
-        Self { monitor_preference: "top".to_string(), start_at_login: false }
+        Self { monitor_preference: "top".to_string(), start_at_login: false, display_mode: "borderless".to_string(), resolution: "auto".to_string() }
     }
 }
 
@@ -309,4 +311,5 @@ mod tests {
         assert_eq!(cfg.assistant.groq_model, DEFAULT_GROQ_MODEL);
     }
 }
+
 
