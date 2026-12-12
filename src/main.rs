@@ -178,8 +178,10 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
     });
 
     let splash_audio = splash_audio::SplashAudio::new();
-    // Audio starts on the first rendered splash frame, so the track and the video start together.
+    // Audio and the splash clock start on the first active tick, so the track
+    // sits on video frame 0 instead of leading or trailing the picture.
     let splash_audio_started = Rc::new(Cell::new(false));
+    let splash_audio_faded = Rc::new(Cell::new(false));
     let study_ctrl = Rc::new(RefCell::new(StudyController::new(db_path.clone(), PathBuf::from("assets"))));
     let cal_ctrl = Rc::new(RefCell::new(CalendarController::new(db_path.clone())));
     let tasks_ctrl = Rc::new(RefCell::new(TasksController::new(db_path.clone())));
@@ -215,6 +217,7 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
         ui.set_chat_messages(to_slint_chat(hermes.get_display_history(&id0, &name0)));
     }
     study_ctrl.borrow_mut().apply_to_ui(&ui);
+    study::load_study_gif(ui.as_weak(), PathBuf::from("assets"));
     cal_ctrl.borrow().apply_to_ui(&ui);
     tasks_ctrl.borrow().apply_to_ui(&ui);
     sticky_ctrl.borrow().attach_models(&ui);
@@ -261,17 +264,27 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
     ui.on_open_groq_signup(move || { assistant::open_groq_console(); });
     {
         let (w, audio) = (ui.as_weak(), splash_audio.clone());
-        ui.on_skip_splash(move || { audio.stop(); if let Some(u) = w.upgrade() { u.set_splash_active(false); } });
+        ui.on_skip_splash(move || {
+            // Quick fade so a skip never clicks or pops.
+            audio.fade_out(Duration::from_millis(180));
+            if let Some(u) = w.upgrade() { u.set_splash_active(false); }
+        });
     }
     {
-        let (w, st, started) = (ui.as_weak(), splash_start.clone(), splash_audio_started.clone());
+        let (w, st, started, faded, frames) = (
+            ui.as_weak(), splash_start.clone(), splash_audio_started.clone(),
+            splash_audio_faded.clone(), splash_frames.clone(),
+        );
         ui.on_replay_splash(move || {
-            st.set(std::time::Instant::now()); started.set(false);
+            // The next tick restarts the clock, the frames and the audio together.
+            st.set(std::time::Instant::now()); started.set(false); faded.set(false);
             if let Some(u) = w.upgrade() {
+                if let Some(first) = frames.first() { u.set_splash_frame(first.clone()); }
                 u.set_splash_show_video(true);
-                u.set_splash_bloom_progress(0.0);
-                u.set_splash_cream_opacity(0.0);
-                u.set_splash_reveal_progress(0.0);
+                u.set_splash_video_opacity(1.0);
+                u.set_splash_veil_opacity(0.0);
+                u.set_splash_glow_spread(0.0);
+                u.set_splash_leaf_progress(0.0);
                 u.set_splash_active(true);
             }
         });
@@ -663,6 +676,7 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
             ui.as_weak(), cfg.clone(), tick_counter.clone(), shared_bots.clone(), study_ctrl.clone(), studio_agent_idx.clone(), splash_audio.clone(),
         );
         let audio_started = splash_audio_started.clone();
+        let audio_faded = splash_audio_faded.clone();
         let (st, sf_vec) = (splash_start.clone(), splash_frames.clone());
         anim_timer.start(TimerMode::Repeated, Duration::from_millis(33), move || {
             let t = ticks.get().wrapping_add(1);
@@ -671,6 +685,9 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
 
             if u.get_splash_active() {
                 if !audio_started.get() {
+                    // Lock the track to frame 0: reset the splash clock and begin
+                    // playback in the same tick.
+                    st.set(std::time::Instant::now());
                     audio_started.set(true);
                     if !sf_vec.is_empty() { audio.play(); }
                 }
@@ -679,31 +696,47 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
                     u.set_splash_active(false);
                 } else {
                     let elapsed = st.get().elapsed().as_secs_f32();
-                    let video_dur = 3.0_f32;
-                    let flash_dur = 0.18_f32;  // snappy flash into pure white
-                    let hold_dur = 0.08_f32;   // brief punchy white hold
-                    let reveal_dur = 0.42_f32; // fast burst reveal into Hero Room
+                    // Frame count drives the length: 240 frames at 30 FPS = 8.0s.
+                    let video_dur = total as f32 / 30.0;
+                    let reveal_start = (video_dur - 1.3).max(0.0); // 6.7s for the 8s intro
+                    let reveal_dur = 1.2_f32;
+                    let leaf_start = (reveal_start - 0.2).max(0.0); // 6.5s
+                    let leaf_end = video_dur + 0.2;                 // 8.2s
 
                     if elapsed < video_dur {
                         let idx = ((elapsed / video_dur) * total as f32) as usize;
                         u.set_splash_frame(sf_vec[idx.min(total - 1)].clone());
-                        if elapsed >= video_dur - flash_dur {
-                            let p = ((elapsed - (video_dur - flash_dur)) / flash_dur).clamp(0.0, 1.0);
-                            let eased = p * p * p; // punchy ease-in
-                            u.set_splash_bloom_progress(eased);
-                            u.set_splash_cream_opacity(eased);
-                        }
-                    } else if elapsed < video_dur + hold_dur {
-                        u.set_splash_show_video(false);
-                        u.set_splash_cream_opacity(1.0);
-                        u.set_splash_reveal_progress(0.0);
-                    } else if elapsed < video_dur + hold_dur + reveal_dur {
-                        u.set_splash_show_video(false);
-                        let p = ((elapsed - (video_dur + hold_dur)) / reveal_dur).clamp(0.0, 1.0);
-                        let eased_out = 1.0 - (1.0 - p) * (1.0 - p);
-                        u.set_splash_cream_opacity((1.0 - eased_out * 1.25).clamp(0.0, 1.0));
-                        u.set_splash_reveal_progress(eased_out);
                     } else {
+                        u.set_splash_show_video(false);
+                    }
+
+                    // Warm cream bloom dissolve into the page that is already
+                    // mounted underneath. Fast start, slow settle (ease-out).
+                    let reveal_p = ((elapsed - reveal_start) / reveal_dur).clamp(0.0, 1.0);
+                    let eased = 1.0 - (1.0 - reveal_p) * (1.0 - reveal_p) * (1.0 - reveal_p);
+                    u.set_splash_video_opacity(1.0 - eased);
+                    u.set_splash_glow_spread(eased);
+                    // The wash must stay at 0 until the bloom starts, then rise
+                    // quickly and clear outward over the dissolve.
+                    let veil = if elapsed < reveal_start {
+                        0.0
+                    } else {
+                        let rise = ((elapsed - reveal_start) / 0.12).clamp(0.0, 1.0);
+                        rise * (1.0 - reveal_p) * (1.0 - reveal_p) * 0.85
+                    };
+                    u.set_splash_veil_opacity(veil);
+
+                    // Foreground leaves carry the eye across the seam.
+                    let leaf_p = ((elapsed - leaf_start) / (leaf_end - leaf_start)).clamp(0.0, 1.0);
+                    u.set_splash_leaf_progress(leaf_p);
+
+                    // Let the full track resolve: ease the last 0.5s to silence.
+                    if !audio_faded.get() && elapsed >= video_dur - 0.5 {
+                        audio_faded.set(true);
+                        audio.fade_out(Duration::from_millis(500));
+                    }
+
+                    if elapsed >= leaf_end {
                         u.set_splash_active(false); audio.stop();
                     }
                 }
@@ -718,6 +751,9 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
                     u.set_cal_current_time_minutes(now_minutes);
                 }
                 { let mut study = sc.borrow_mut(); if study.tick_second() { study.apply_to_ui(&u); } }
+                // Audio loads and link downloads finish off the UI thread; pick
+                // their state up even when the focus timer is stopped.
+                sc.borrow_mut().sync_audio_to_ui(&u);
                 let g = c.lock().unwrap();
                 if g.theme.auto_switch {
                     let night = config::is_night_hour(config::current_local_hour(), g.theme.day_start_hour, g.theme.day_end_hour);

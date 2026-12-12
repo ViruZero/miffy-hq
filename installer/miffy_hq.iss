@@ -12,7 +12,7 @@
 ; ============================================================================
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.1.0"
+  #define MyAppVersion "0.1.1"
 #endif
 #ifndef MyAppOutputBase
   #define MyAppOutputBase "Miffy-HQ-Setup"
@@ -103,6 +103,10 @@ Source: "assets\splash_frames\*.png"; DestDir: "{app}\assets\splash_frames"; Fla
 Source: "assets\packs\*"; DestDir: "{app}\assets\packs"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "assets\avatars\*"; DestDir: "{app}\assets\avatars"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "assets\study\*.png"; DestDir: "{app}\assets\study"; Flags: ignoreversion
+
+; Animated Miffy study background and user-droppable local music.
+Source: "assets\study_miffy.gif"; DestDir: "{app}\assets"; Flags: ignoreversion
+Source: "assets\music\*"; DestDir: "{app}\assets\music"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 ; Notebook diagram helper and the short asset note.
 Source: "scripts\render_problem_diagram.py"; DestDir: "{app}\scripts"; Flags: ignoreversion

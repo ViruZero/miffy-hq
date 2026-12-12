@@ -32,7 +32,8 @@ export struct ProcessItem {
 }
 
 export struct SoundscapeItem {
-    id: string, title: string, subtitle: string, is_custom: bool, is_active: bool,
+    id: string, title: string, subtitle: string, is_active: bool, is_playing: bool, is_paused: bool,
+    is_loading: bool, has_error: bool,
 }
 
 export struct CalDayCell {
@@ -41,6 +42,16 @@ export struct CalDayCell {
     ev2_title: string, ev2_color: color, ev2_id: int, ev2_time: string, ev2_category: string, ev2_local: bool,
     ev3_title: string, ev3_color: color, ev3_id: int, ev3_time: string, ev3_category: string, ev3_local: bool,
     more_text: string,
+}
+
+export struct CalMiniDay {
+    date_ymd: string,
+    day_num: string,
+    in_month: bool,
+    is_today: bool,
+    is_selected: bool,
+    in_active_week: bool,
+    has_events: bool,
 }
 
 export struct CalWeekDay {

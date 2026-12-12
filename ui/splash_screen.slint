@@ -1,46 +1,152 @@
+// Launch splash overlay.
+//
+// The real Home Page / Welcome Gate stays mounted underneath the whole time.
+// At 6.7s the video is full warm cream, so the video layer dissolves, a cream
+// glow clears outward, and storybook leaves carry the eye into the live page.
+// The splash is gone at 8.2s.
+
+struct SplashLeaf {
+    start_x: float,
+    start_y: float,
+    end_x: float,
+    end_y: float,
+    size: float,
+    sway: float, // sideways arc as the leaf travels, in fractions of the stage width
+    delay: float, // 0..1 stagger inside the leaf window
+    tint: color,
+}
+
+component StoryLeaf inherits Rectangle {
+    in property <float> progress: 0.0;
+    in property <length> stage_w: 0px;
+    in property <length> stage_h: 0px;
+    in property <float> start_x: 0.5;
+    in property <float> start_y: 0.5;
+    in property <float> end_x: 0.5;
+    in property <float> end_y: 0.5;
+    in property <float> size: 1.0;
+    in property <float> sway: 0.0;
+    in property <float> delay: 0.0;
+    in property <color> tint: #D49B38;
+
+    // Local time: 0 until this leaf's delay, then 0..1.
+    private property <float> local: max(0.0, min(1.0, (root.progress - root.delay) / max(0.01, 1.0 - root.delay)));
+    private property <float> settle: 1.0 - (1.0 - root.local) * (1.0 - root.local) * (1.0 - root.local);
+
+    width: 68px * root.size;
+    height: 40px * root.size;
+    x: root.stage_w * (root.start_x + (root.end_x - root.start_x) * root.settle
+        + root.sway * root.settle * (1.0 - root.settle) * 4.0) - self.width / 2;
+    y: root.stage_h * (root.start_y + (root.end_y - root.start_y) * root.settle) - self.height / 2;
+    opacity: min(1.0, root.local * 6.0) * (1.0 - max(0.0, (root.local - 0.55) / 0.45));
+    clip: false;
+
+    // Hand-drawn leaf body with a bold dark outline.
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 48;
+        viewbox-height: 28;
+        commands: "M 3 15 C 10 4 24 1 45 15 C 24 27 10 24 3 15 Z";
+        fill: root.tint;
+        stroke: #3A2A17;
+        stroke-width: 2.2px;
+        stroke-line-join: round;
+    }
+    // Midrib.
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 48;
+        viewbox-height: 28;
+        commands: "M 5 15 C 17 14 30 14 43 15";
+        fill: transparent;
+        stroke: #3A2A17;
+        stroke-width: 1.7px;
+        stroke-line-cap: round;
+    }
+}
+
 export component SplashScreen inherits Rectangle {
     in property <image> current_frame;
     in property <bool> show_video: true;
-    in property <float> bloom_progress: 0.0; // 0..1 fast zoom into white flash
-    in property <float> cream_opacity: 0.0;  // 0..1 pure white screen opacity
-    in property <float> reveal_progress: 0.0; // 0..1 post-white burst ring into room
+    in property <float> video_opacity: 1.0; // 1 -> 0 over 6.7s..7.9s
+    in property <float> veil_opacity: 0.0;  // warm cream #F9F2E1 wash
+    in property <float> glow_spread: 0.0;   // 0..1 expanding cream glow
+    in property <float> leaf_progress: 0.0; // 0..1 over 6.5s..8.2s
     callback skip_splash();
 
     width: 100%;
     height: 100%;
     clip: true;
 
-    if root.show_video : Image {
+    // Twelve leaves, mostly golden ochre with a few leafy green ones.
+    private property <[SplashLeaf]> leaves: [
+        { start_x: 0.48, start_y: 0.52, end_x: 0.06, end_y: 0.10, size: 1.05, sway: -0.05, delay: 0.00, tint: #D49B38 },
+        { start_x: 0.55, start_y: 0.58, end_x: 0.94, end_y: 0.08, size: 0.95, sway: 0.04, delay: 0.06, tint: #6BA84F },
+        { start_x: 0.42, start_y: 0.62, end_x: 0.04, end_y: 0.88, size: 1.10, sway: 0.06, delay: 0.12, tint: #D49B38 },
+        { start_x: 0.60, start_y: 0.64, end_x: 0.96, end_y: 0.86, size: 1.00, sway: -0.05, delay: 0.03, tint: #6BA84F },
+        { start_x: 0.50, start_y: 0.45, end_x: 0.14, end_y: 0.30, size: 0.80, sway: 0.04, delay: 0.18, tint: #D49B38 },
+        { start_x: 0.64, start_y: 0.48, end_x: 0.86, end_y: 0.22, size: 0.85, sway: -0.04, delay: 0.10, tint: #6BA84F },
+        { start_x: 0.36, start_y: 0.47, end_x: 0.18, end_y: 0.06, size: 0.90, sway: -0.06, delay: 0.22, tint: #6BA84F },
+        { start_x: 0.52, start_y: 0.70, end_x: 0.30, end_y: 0.97, size: 1.15, sway: 0.05, delay: 0.08, tint: #D49B38 },
+        { start_x: 0.68, start_y: 0.58, end_x: 0.99, end_y: 0.55, size: 0.75, sway: 0.05, delay: 0.26, tint: #D49B38 },
+        { start_x: 0.30, start_y: 0.58, end_x: 0.01, end_y: 0.52, size: 0.80, sway: -0.05, delay: 0.16, tint: #6BA84F },
+        { start_x: 0.46, start_y: 0.38, end_x: 0.34, end_y: 0.02, size: 0.70, sway: 0.04, delay: 0.30, tint: #D49B38 },
+        { start_x: 0.58, start_y: 0.36, end_x: 0.72, end_y: 0.04, size: 0.75, sway: -0.04, delay: 0.34, tint: #6BA84F },
+    ];
+
+    // The page is already live under this layer; only the video fades.
+    if root.show_video && root.video_opacity > 0.0 : Image {
         source: root.current_frame;
         image-fit: cover;
-        width: parent.width * (1.0 + 0.16 * root.bloom_progress);
-        height: parent.height * (1.0 + 0.16 * root.bloom_progress);
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
+        width: 100%;
+        height: 100%;
+        opacity: root.video_opacity;
     }
 
-    // Pure white flash screen
+    // Warm cream paper wash that clears as the page arrives.
     Rectangle {
         width: 100%;
         height: 100%;
-        background: #FFFFFF;
-        opacity: root.cream_opacity;
+        background: #F9F2E1;
+        opacity: root.veil_opacity;
     }
 
-    // Post-white expanding light-ring burst (TFT arena-entry feel)
-    if !root.show_video && root.reveal_progress > 0.0 && root.reveal_progress < 1.0 : Rectangle {
-        width: parent.width * (0.15 + 1.65 * root.reveal_progress);
-        height: self.width;
+    // Soft cream glow expanding past the window edges (TFT arena reveal).
+    if root.glow_spread > 0.0 && root.glow_spread < 1.0 : Rectangle {
+        width: parent.width * (0.40 + 1.60 * root.glow_spread);
+        height: parent.height * (0.40 + 1.60 * root.glow_spread);
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
-        border-radius: self.width / 2;
-        border-width: max(2px, 38px * (1.0 - root.reveal_progress));
-        border-color: #FFF4CC;
+        border-radius: min(self.width, self.height) / 2;
+        border-width: max(1px, 48px * (1.0 - root.glow_spread));
+        border-color: #FFF6DC;
         background: transparent;
-        opacity: (1.0 - root.reveal_progress) * 0.9;
+        opacity: (1.0 - root.glow_spread) * 0.8;
     }
 
-    TouchArea {
+    // Foreground leaf scatter, above the bloom and the live page.
+    for leaf in root.leaves : StoryLeaf {
+        progress: root.leaf_progress;
+        stage_w: root.width;
+        stage_h: root.height;
+        start_x: leaf.start_x;
+        start_y: leaf.start_y;
+        end_x: leaf.end_x;
+        end_y: leaf.end_y;
+        size: leaf.size;
+        sway: leaf.sway;
+        delay: leaf.delay;
+        tint: leaf.tint;
+    }
+
+    // Let clicks through once the reveal is nearly done (>7.5s).
+    if root.leaf_progress < 0.6 : TouchArea {
         clicked => { root.skip_splash(); }
     }
 }

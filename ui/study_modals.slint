@@ -1,4 +1,4 @@
-﻿import { SoundscapeItem } from "types.slint";
+import { SoundscapeItem } from "types.slint";
 
 export component CustomizeTimerModal inherits Rectangle {
     in property <string> mode: "stopwatch";
@@ -108,18 +108,22 @@ export component CustomizeTimerModal inherits Rectangle {
 
 export component FocusAudioModal inherits Rectangle {
     in property <string> audio_status: "Ready";
-    in property <int> volume_pct: 70;
+    in property <int> music_volume_pct: 60;
+    in property <int> ambient_volume_pct: 32;
     in property <bool> loop_on: true;
-    in property <[SoundscapeItem]> soundscapes: [];
+    in property <[SoundscapeItem]> music_tracks: [];
+    in property <[SoundscapeItem]> ambient_tracks: [];
 
     callback play_track(string);
     callback add_stream(string, string);
-    callback adjust_volume(float);
+    callback adjust_music_volume(float);
+    callback adjust_ambient_volume(float);
     callback toggle_loop();
     callback stop_audio();
+    callback reload_music();
     callback close_modal();
 
-    private property <int> tab_idx: 0; // 0=Soundscapes, 1=Custom Stream Link
+    private property <int> tab_idx: 0; // 0=Music, 1=Ambience, 2=Add Link
     private property <string> title_draft: "";
     private property <string> url_draft: "";
 
@@ -127,8 +131,8 @@ export component FocusAudioModal inherits Rectangle {
     TouchArea { clicked => { root.close_modal(); } }
 
     Rectangle {
-        width: 560px;
-        height: 440px;
+        width: 600px;
+        height: 460px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         border-radius: 16px;
@@ -139,15 +143,16 @@ export component FocusAudioModal inherits Rectangle {
         TouchArea { }
 
         VerticalLayout {
+            height: parent.height;
             padding: 18px;
-            spacing: 12px;
+            spacing: 10px;
 
             HorizontalLayout {
                 alignment: space-between;
                 HorizontalLayout {
                     spacing: 8px;
                     Text { text: "Focus Audio"; font-size: 16px; font-weight: 700; color: #F8FAFC; vertical-alignment: center; }
-                    Text { text: "•  " + root.audio_status; font-size: 11px; color: #38BDF8; vertical-alignment: center; overflow: elide; }
+                    Text { text: "•  " + root.audio_status; font-size: 11px; color: #38BDF8; vertical-alignment: center; overflow: elide; max-width: 390px; }
                 }
                 Rectangle {
                     width: 28px; height: 28px; border-radius: 14px; background: #1E293B;
@@ -159,7 +164,7 @@ export component FocusAudioModal inherits Rectangle {
             // Tabs
             HorizontalLayout {
                 spacing: 8px;
-                for tb in [{ i: 0, lbl: "Soundscapes (In-App)" }, { i: 1, lbl: "Add YouTube / Stream Link" }] : Rectangle {
+                for tb in [{ i: 0, lbl: "Music" }, { i: 1, lbl: "Ambience" }, { i: 2, lbl: "Add Link" }] : Rectangle {
                     horizontal-stretch: 1; height: 34px; border-radius: 8px;
                     background: root.tab_idx == tb.i ? #16374B : #161F31;
                     border-width: 1px; border-color: root.tab_idx == tb.i ? #38BDF8 : #26334A;
@@ -168,13 +173,61 @@ export component FocusAudioModal inherits Rectangle {
                 }
             }
 
-            if root.tab_idx == 0 : Rectangle {
-                vertical-stretch: 1; background: transparent; clip: true;
+            if root.tab_idx == 0 : VerticalLayout {
+                height: 220px; spacing: 6px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: "Offline lofi loops + any .mp3 / .wav / .ogg in assets/music";
+                        font-size: 10px; color: #94A3B8; vertical-alignment: center;
+                    }
+                    Rectangle {
+                        width: 62px; height: 24px; border-radius: 6px; background: #1E293B; border-width: 1px; border-color: #334155;
+                        TouchArea { clicked => { root.reload_music(); } }
+                        Text { text: "Rescan"; font-size: 10px; font-weight: 700; color: #38BDF8; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+                Rectangle {
+                    height: 190px; background: transparent; clip: true;
+                    Flickable {
+                        content-height: music_col.preferred-height + 8px;
+                        music_col := VerticalLayout {
+                            width: parent.width; spacing: 8px;
+                            for tr in root.music_tracks : Rectangle {
+                                height: 44px; border-radius: 10px;
+                                background: tr.is_active ? #123347 : #172033;
+                                border-width: 1px; border-color: tr.is_active ? #38BDF8 : #26334A;
+                                TouchArea { clicked => { root.play_track(tr.id); } }
+                                HorizontalLayout {
+                                    padding-left: 14px; padding-right: 14px; alignment: space-between;
+                                    VerticalLayout {
+                                        alignment: center; spacing: 1px;
+                                        Text { text: tr.title; font-size: 13px; font-weight: 700; color: #F8FAFC; }
+                                        Text { text: tr.subtitle; font-size: 10px; color: #94A3B8; }
+                                    }
+                                    Text {
+                                        text: tr.is_active ? (tr.is_loading ? "Loading..." : (tr.has_error ? "Error" : (tr.is_playing ? "Playing" : (tr.is_paused ? "Paused" : "Ready")))) : "Play";
+                                        font-size: 11px; font-weight: 700; vertical-alignment: center;
+                                        color: tr.is_active ? (tr.has_error ? #F87171 : (tr.is_loading || tr.is_paused ? #F2B35E : (tr.is_playing ? #34D399 : #94A3B8))) : #38BDF8;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.tab_idx == 1 : Rectangle {
+                height: 220px; background: transparent; clip: true;
                 Flickable {
-                    content-height: sc_col.preferred-height + 8px;
-                    sc_col := VerticalLayout {
+                    content-height: ambient_col.preferred-height + 8px;
+                    ambient_col := VerticalLayout {
                         width: parent.width; spacing: 8px;
-                        for tr in root.soundscapes : Rectangle {
+                        Text {
+                            text: "Layer soft rain or warm noise under your music. Each channel has its own volume.";
+                            font-size: 10px; color: #94A3B8;
+                        }
+                        for tr in root.ambient_tracks : Rectangle {
                             height: 44px; border-radius: 10px;
                             background: tr.is_active ? #123347 : #172033;
                             border-width: 1px; border-color: tr.is_active ? #38BDF8 : #26334A;
@@ -187,9 +240,9 @@ export component FocusAudioModal inherits Rectangle {
                                     Text { text: tr.subtitle; font-size: 10px; color: #94A3B8; }
                                 }
                                 Text {
-                                    text: tr.is_active ? "Playing" : "Play";
+                                    text: tr.is_active ? (tr.is_loading ? "Loading..." : (tr.has_error ? "Error" : (tr.is_playing ? "Playing" : (tr.is_paused ? "Paused" : "Ready")))) : "Play";
                                     font-size: 11px; font-weight: 700; vertical-alignment: center;
-                                    color: tr.is_active ? #34D399 : #38BDF8;
+                                    color: tr.is_active ? (tr.has_error ? #F87171 : (tr.is_loading || tr.is_paused ? #F2B35E : (tr.is_playing ? #34D399 : #94A3B8))) : #38BDF8;
                                 }
                             }
                         }
@@ -197,10 +250,10 @@ export component FocusAudioModal inherits Rectangle {
                 }
             }
 
-            if root.tab_idx == 1 : VerticalLayout {
-                vertical-stretch: 1; spacing: 10px; alignment: start;
+            if root.tab_idx == 2 : VerticalLayout {
+                height: 220px; spacing: 10px; alignment: start;
                 Text {
-                    text: "Paste a YouTube study link (streams natively via yt-dlp) or any direct .mp3 / Icecast radio stream URL. Playback stays 100% inside Miffy HQ.";
+                    text: "Paste a direct .mp3 / .wav / .ogg link. Miffy downloads it once, then plays it locally and loops it. YouTube links need yt-dlp in data/tools.";
                     font-size: 11px; color: #94A3B8; wrap: word-wrap;
                 }
                 Rectangle {
@@ -210,7 +263,7 @@ export component FocusAudioModal inherits Rectangle {
                 }
                 Rectangle {
                     height: 36px; border-radius: 8px; background: #161F31; border-width: 1px; border-color: #26334A;
-                    if root.url_draft == "" : Text { x: 10px; height: parent.height; vertical-alignment: center; text: "https://www.youtube.com/watch?v=... or https://.../stream.mp3"; font-size: 12px; color: #64748B; }
+                    if root.url_draft == "" : Text { x: 10px; height: parent.height; vertical-alignment: center; text: "https://.../song.mp3"; font-size: 12px; color: #64748B; }
                     TextInput { x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center; color: #F8FAFC; font-size: 12px; text <=> root.url_draft; }
                 }
                 Rectangle {
@@ -225,40 +278,72 @@ export component FocusAudioModal inherits Rectangle {
                     }
                     Text { text: "Save & Play In-App"; font-size: 12px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
                 }
+                Rectangle { height: 1px; background: #1F2A40; }
+                Text {
+                    text: "Tip: local files load instantly. Links need a short download first; the status line shows progress and any error.";
+                    font-size: 10px; color: #64748B; wrap: word-wrap;
+                }
             }
 
-            // Bottom Controls: Volume, Stop, Loop
-            Rectangle { height: 1px; background: #1F2A40; }
+            // Independent channel volumes
             HorizontalLayout {
-                alignment: space-between;
-                HorizontalLayout {
-                    spacing: 8px;
-                    Text { text: "Vol: " + root.volume_pct + "%"; font-size: 12px; font-weight: 700; color: #CBD5E1; vertical-alignment: center; }
-                    Rectangle {
-                        width: 30px; height: 28px; border-radius: 7px; background: #1E293B;
-                        TouchArea { clicked => { root.adjust_volume(-0.1); } }
-                        Text { text: "-"; font-size: 14px; font-weight: 700; color: #F8FAFC; horizontal-alignment: center; vertical-alignment: center; }
-                    }
-                    Rectangle {
-                        width: 30px; height: 28px; border-radius: 7px; background: #1E293B;
-                        TouchArea { clicked => { root.adjust_volume(0.1); } }
-                        Text { text: "+"; font-size: 14px; font-weight: 700; color: #F8FAFC; horizontal-alignment: center; vertical-alignment: center; }
+                spacing: 10px;
+                Rectangle {
+                    horizontal-stretch: 1; height: 34px; border-radius: 8px; background: #161F31; border-width: 1px; border-color: #26334A;
+                    HorizontalLayout {
+                        padding-left: 10px; padding-right: 6px; spacing: 6px; alignment: space-between;
+                        Text { text: "Music " + root.music_volume_pct + "%"; font-size: 11px; font-weight: 700; color: #CBD5E1; vertical-alignment: center; }
+                        HorizontalLayout {
+                            spacing: 4px;
+                            Rectangle {
+                                width: 26px; height: 24px; border-radius: 6px; background: #1E293B;
+                                TouchArea { clicked => { root.adjust_music_volume(-0.1); } }
+                                Text { text: "-"; font-size: 13px; font-weight: 700; color: #F8FAFC; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+                            Rectangle {
+                                width: 26px; height: 24px; border-radius: 6px; background: #1E293B;
+                                TouchArea { clicked => { root.adjust_music_volume(0.1); } }
+                                Text { text: "+"; font-size: 13px; font-weight: 700; color: #F8FAFC; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+                        }
                     }
                 }
-                HorizontalLayout {
-                    spacing: 8px;
-                    Rectangle {
-                        height: 28px; border-radius: 7px; background: #1E293B;
-                        TouchArea { clicked => { root.stop_audio(); } }
-                        HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Stop"; font-size: 11px; font-weight: 700; color: #F87171; vertical-alignment: center; } }
+                Rectangle {
+                    horizontal-stretch: 1; height: 34px; border-radius: 8px; background: #161F31; border-width: 1px; border-color: #26334A;
+                    HorizontalLayout {
+                        padding-left: 10px; padding-right: 6px; spacing: 6px; alignment: space-between;
+                        Text { text: "Ambience " + root.ambient_volume_pct + "%"; font-size: 11px; font-weight: 700; color: #CBD5E1; vertical-alignment: center; }
+                        HorizontalLayout {
+                            spacing: 4px;
+                            Rectangle {
+                                width: 26px; height: 24px; border-radius: 6px; background: #1E293B;
+                                TouchArea { clicked => { root.adjust_ambient_volume(-0.1); } }
+                                Text { text: "-"; font-size: 13px; font-weight: 700; color: #F8FAFC; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+                            Rectangle {
+                                width: 26px; height: 24px; border-radius: 6px; background: #1E293B;
+                                TouchArea { clicked => { root.adjust_ambient_volume(0.1); } }
+                                Text { text: "+"; font-size: 13px; font-weight: 700; color: #F8FAFC; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+                        }
                     }
-                    Rectangle {
-                        height: 28px; border-radius: 7px;
-                        background: root.loop_on ? #123347 : #1E293B;
-                        border-width: 1px; border-color: root.loop_on ? #38BDF8 : #334155;
-                        TouchArea { clicked => { root.toggle_loop(); } }
-                        HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: root.loop_on ? "Loop: ON" : "Loop: OFF"; font-size: 11px; font-weight: 700; color: #38BDF8; vertical-alignment: center; } }
-                    }
+                }
+            }
+
+            // Bottom controls: Stop All and Loop
+            HorizontalLayout {
+                alignment: space-between;
+                Rectangle {
+                    height: 28px; border-radius: 7px; background: #1E293B;
+                    TouchArea { clicked => { root.stop_audio(); } }
+                    HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: "Stop All"; font-size: 11px; font-weight: 700; color: #F87171; vertical-alignment: center; } }
+                }
+                Rectangle {
+                    height: 28px; border-radius: 7px;
+                    background: root.loop_on ? #123347 : #1E293B;
+                    border-width: 1px; border-color: root.loop_on ? #38BDF8 : #334155;
+                    TouchArea { clicked => { root.toggle_loop(); } }
+                    HorizontalLayout { padding-left: 12px; padding-right: 12px; Text { text: root.loop_on ? "Loop: ON" : "Loop: OFF"; font-size: 11px; font-weight: 700; color: #38BDF8; vertical-alignment: center; } }
                 }
             }
         }

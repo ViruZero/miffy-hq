@@ -1,6 +1,6 @@
 ﻿[package]
 name = "miffy-hq"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 authors = ["Miffy HQ Team"]
 description = "A native Windows 11 desktop command center for bot monitoring and PC telemetry"
@@ -33,8 +33,12 @@ rusqlite = { version = "0.31", features = ["bundled"] }
 # Lightweight HTTP client for local Hermes API server
 ureq = { version = "2.12", features = ["json"] }
 
-# Lightweight audio playback for the splash intro (wav / ogg / mp3 / mp4 audio track)
+# Lightweight audio playback for the splash intro and study music.
+# wav / vorbis / mp3 / mp4 (AAC) cover local tracks and downloaded m4a links.
 rodio = { version = "0.23", default-features = false, features = ["playback", "wav", "vorbis", "mp3", "mp4"] }
+
+# Study-tab GIF frames are decoded in Rust, not left to the image renderer.
+gif = "0.14"
 
 # Pre-launch updater: swap the running miffy-hq.exe with the downloaded release
 self-replace = "1.5"

@@ -1,7 +1,8 @@
 use crate::calendar_sync;
 use crate::holidays;
 use crate::{
-    CalAllDayItem, CalDayCell, CalFeedItem, CalHourLabel, CalTimedEvent, CalWeekDay, MainWindow,
+    CalAllDayItem, CalDayCell, CalFeedItem, CalHourLabel, CalMiniDay, CalTimedEvent, CalWeekDay,
+    MainWindow,
 };
 use chrono::{Datelike, Duration as ChronoDuration, Local, NaiveDate, Timelike};
 use rusqlite::{params, Connection};
@@ -36,6 +37,8 @@ pub struct CalendarController {
     view_mode: i32,
     view_year: i32,
     view_month: u32,
+    mini_year: i32,
+    mini_month: u32,
     week_start: NaiveDate,
     selected_date: NaiveDate,
     category_filter: String,
@@ -56,6 +59,8 @@ impl CalendarController {
             view_mode: 0,
             view_year: today.year(),
             view_month: today.month(),
+            mini_year: today.year(),
+            mini_month: today.month(),
             week_start: monday_of(today),
             selected_date: today,
             category_filter: "All".to_string(),
@@ -77,6 +82,28 @@ impl CalendarController {
             self.view_month = self.selected_date.month();
         }
         self.view_mode = mode;
+        self.sync_mini_to_active();
+    }
+
+    fn active_month(&self) -> (i32, u32) {
+        if self.view_mode == 0 {
+            let anchor = self.week_start + ChronoDuration::days(3);
+            (anchor.year(), anchor.month())
+        } else {
+            (self.view_year, self.view_month)
+        }
+    }
+
+    fn sync_mini_to_active(&mut self) {
+        let (year, month) = self.active_month();
+        self.mini_year = year;
+        self.mini_month = month;
+    }
+
+    pub fn shift_mini_month(&mut self, delta: i32) {
+        let total = self.mini_year * 12 + (self.mini_month as i32 - 1) + delta;
+        self.mini_year = total.div_euclid(12);
+        self.mini_month = (total.rem_euclid(12) + 1) as u32;
     }
 
     fn sync_month_to_week(&mut self) {
@@ -99,12 +126,15 @@ impl CalendarController {
                     .unwrap_or(self.selected_date);
             }
         }
+        self.sync_mini_to_active();
     }
 
     pub fn jump_today(&mut self) {
         let today = Local::now().date_naive();
         self.view_year = today.year();
         self.view_month = today.month();
+        self.mini_year = today.year();
+        self.mini_month = today.month();
         self.week_start = monday_of(today);
         self.selected_date = today;
     }
@@ -119,6 +149,8 @@ impl CalendarController {
                 self.view_year = d.year();
                 self.view_month = d.month();
             }
+            self.mini_year = d.year();
+            self.mini_month = d.month();
         }
     }
 
@@ -193,12 +225,7 @@ impl CalendarController {
     pub fn set_sync_status(&mut self, msg: String) { self.sync_status = msg; }
 
     pub fn apply_to_ui(&self, ui: &MainWindow) {
-        let (active_year, active_month) = if self.view_mode == 0 {
-            let anchor = self.week_start + ChronoDuration::days(3);
-            (anchor.year(), anchor.month())
-        } else {
-            (self.view_year, self.view_month)
-        };
+        let (active_year, active_month) = self.active_month();
         let today = Local::now().date_naive();
         let first = NaiveDate::from_ymd_opt(active_year, active_month, 1).unwrap_or(today);
         ui.set_cal_view_mode(self.view_mode);
@@ -221,7 +248,11 @@ impl CalendarController {
         ui.set_cal_hours(ModelRc::from(Rc::new(VecModel::from(hours))));
 
         let mut all_events = load_all_events(&self.db_path);
-        for yr in [active_year - 1, active_year, active_year + 1] {
+        // Include the browsed mini month so its holiday dots stay accurate.
+        let mut holiday_years = vec![active_year - 1, active_year, active_year + 1, self.mini_year];
+        holiday_years.sort_unstable();
+        holiday_years.dedup();
+        for yr in holiday_years {
             for h in holidays::us_holidays_for_year(yr) {
                 all_events.push(DbEvent {
                     id: -1,
@@ -249,6 +280,39 @@ impl CalendarController {
         let today_key = today.format("%Y-%m-%d").to_string();
         let today_cnt = by_day.get(today_key.as_str()).map(|v| v.len()).unwrap_or(0);
         ui.set_cal_today_count(today_cnt as i32);
+
+        // Mini calendar rail: its own browsable month, Monday-first like the
+        // week grid. Event dots use the same filtered set as the main views.
+        let mini_first = NaiveDate::from_ymd_opt(self.mini_year, self.mini_month, 1).unwrap_or(today);
+        ui.set_cal_mini_month_title(SharedString::from(mini_first.format("%B %Y").to_string()));
+        // The rail mirrors the grid beside it: Monday-first for Week,
+        // Sunday-first for the legacy Month grid.
+        let (mini_grid_start, mini_labels): (NaiveDate, [&str; 7]) = if self.view_mode == 0 {
+            (monday_of(mini_first), ["M", "T", "W", "T", "F", "S", "S"])
+        } else {
+            (
+                mini_first - ChronoDuration::days(mini_first.weekday().num_days_from_sunday() as i64),
+                ["S", "M", "T", "W", "T", "F", "S"],
+            )
+        };
+        let mini_labels: Vec<SharedString> = mini_labels.iter().map(|s| SharedString::from(*s)).collect();
+        ui.set_cal_mini_weekdays(ModelRc::from(Rc::new(VecModel::from(mini_labels))));
+        let active_week_end = self.week_start + ChronoDuration::days(6);
+        let mut mini_cells = Vec::with_capacity(42);
+        for i in 0..42 {
+            let d = mini_grid_start + ChronoDuration::days(i);
+            let key = d.format("%Y-%m-%d").to_string();
+            mini_cells.push(CalMiniDay {
+                date_ymd: key.clone().into(),
+                day_num: d.day().to_string().into(),
+                in_month: d.year() == self.mini_year && d.month() == self.mini_month,
+                is_today: d == today,
+                is_selected: self.view_mode == 1 && d == self.selected_date,
+                in_active_week: self.view_mode == 0 && d >= self.week_start && d <= active_week_end,
+                has_events: by_day.get(key.as_str()).map(|v| !v.is_empty()).unwrap_or(false),
+            });
+        }
+        ui.set_cal_mini_days(ModelRc::from(Rc::new(VecModel::from(mini_cells))));
 
         let lead = first.weekday().num_days_from_sunday() as i64;
         let grid_start = first - ChronoDuration::days(lead);
@@ -412,6 +476,7 @@ pub fn wire_callbacks(
     db_path: PathBuf,
 ) {
     { let (w, c) = (ui.as_weak(), ctrl.clone()); ui.on_cal_shift_month(move |d| { if let Some(u) = w.upgrade() { let mut g = c.borrow_mut(); g.shift_month(d); g.apply_to_ui(&u); } }); }
+    { let (w, c) = (ui.as_weak(), ctrl.clone()); ui.on_cal_mini_shift_month(move |d| { if let Some(u) = w.upgrade() { let mut g = c.borrow_mut(); g.shift_mini_month(d); g.apply_to_ui(&u); } }); }
     { let (w, c) = (ui.as_weak(), ctrl.clone()); ui.on_cal_jump_today(move || { if let Some(u) = w.upgrade() { let mut g = c.borrow_mut(); g.jump_today(); g.apply_to_ui(&u); } }); }
     { let (w, c) = (ui.as_weak(), ctrl.clone()); ui.on_cal_select_date(move |ymd| { if let Some(u) = w.upgrade() { let mut g = c.borrow_mut(); g.select_date(ymd.as_str()); g.apply_to_ui(&u); } }); }
     { let (w, c) = (ui.as_weak(), ctrl.clone()); ui.on_cal_set_filter(move |f| { if let Some(u) = w.upgrade() { let mut g = c.borrow_mut(); g.set_category_filter(f.as_str()); g.apply_to_ui(&u); } }); }
@@ -810,5 +875,43 @@ mod tests {
     fn week_starts_on_monday() {
         let saturday = NaiveDate::from_ymd_opt(2026, 12, 12).unwrap();
         assert_eq!(monday_of(saturday), NaiveDate::from_ymd_opt(2026, 12, 7).unwrap());
+    }
+
+    #[test]
+    fn mini_calendar_browses_independently_and_syncs_with_navigation() {
+        let path = std::env::temp_dir()
+            .join(format!("miffy_cal_mini_test_{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let mut cal = CalendarController::new(path.clone());
+        let today = Local::now().date_naive();
+        assert_eq!((cal.mini_year, cal.mini_month), (today.year(), today.month()));
+
+        // The rail arrows browse alone; the main view keeps its month.
+        let main_month = (cal.view_year, cal.view_month);
+        let next = if today.month() == 12 { (today.year() + 1, 1) } else { (today.year(), today.month() + 1) };
+        cal.shift_mini_month(1);
+        assert_eq!((cal.mini_year, cal.mini_month), next);
+        assert_eq!((cal.view_year, cal.view_month), main_month);
+
+        // A day click moves the main view and the rail to that date.
+        cal.select_date("2026-12-24");
+        assert_eq!(cal.selected_date, NaiveDate::from_ymd_opt(2026, 12, 24).unwrap());
+        assert_eq!(cal.week_start, NaiveDate::from_ymd_opt(2026, 12, 21).unwrap());
+        assert_eq!((cal.mini_year, cal.mini_month), (2026, 12));
+
+        // View switching and the top navigation keep the rail on the active month.
+        cal.set_view_mode(1);
+        assert_eq!((cal.mini_year, cal.mini_month), (2026, 12));
+        cal.shift_month(1);
+        assert_eq!((cal.view_year, cal.view_month), (2027, 1));
+        assert_eq!((cal.mini_year, cal.mini_month), (2027, 1));
+
+        // Today resets both the main view and the rail.
+        cal.jump_today();
+        assert_eq!((cal.view_year, cal.view_month), (today.year(), today.month()));
+        assert_eq!((cal.mini_year, cal.mini_month), (today.year(), today.month()));
+        assert_eq!(cal.selected_date, today);
+
+        let _ = std::fs::remove_file(&path);
     }
 }

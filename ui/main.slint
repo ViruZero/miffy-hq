@@ -1,4 +1,4 @@
-﻿import { BotItem, PackRow, AgentCardItem, LogEntry, ProcessItem, SoundscapeItem, CalDayCell, CalFeedItem, CalWeekDay, CalAllDayItem, CalTimedEvent, CalHourLabel, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem } from "types.slint";
+﻿import { BotItem, PackRow, AgentCardItem, LogEntry, ProcessItem, SoundscapeItem, CalDayCell, CalMiniDay, CalFeedItem, CalWeekDay, CalAllDayItem, CalTimedEvent, CalHourLabel, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem } from "types.slint";
 import { TopBar } from "top_bar.slint";
 import { LeftSidebar } from "left_sidebar.slint";
 import { RoomCard } from "room_card.slint";
@@ -18,7 +18,7 @@ import { SplashScreen } from "splash_screen.slint";
 import { WelcomeGate } from "welcome_gate.slint";
 import { UpdaterWindow } from "updater_screen.slint";
 
-export { BotItem, PackRow, AgentCardItem, LogEntry, ProcessItem, SoundscapeItem, CalDayCell, CalFeedItem, CalWeekDay, CalAllDayItem, CalTimedEvent, CalHourLabel, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem }
+export { BotItem, PackRow, AgentCardItem, LogEntry, ProcessItem, SoundscapeItem, CalDayCell, CalMiniDay, CalFeedItem, CalWeekDay, CalAllDayItem, CalTimedEvent, CalHourLabel, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem }
 export { UpdaterWindow }
 
 export component MainWindow inherits Window {
@@ -29,9 +29,10 @@ export component MainWindow inherits Window {
     in-out property <bool> splash_active: true;
     in-out property <image> splash_frame;
     in-out property <bool> splash_show_video: true;
-    in-out property <float> splash_bloom_progress: 0.0;
-    in-out property <float> splash_cream_opacity: 0.0;
-    in-out property <float> splash_reveal_progress: 0.0;
+    in-out property <float> splash_video_opacity: 1.0;
+    in-out property <float> splash_veil_opacity: 0.0;
+    in-out property <float> splash_glow_spread: 0.0;
+    in-out property <float> splash_leaf_progress: 0.0;
     in-out property <float> splash_miffy_x: 0.42;
     in-out property <float> splash_miffy_y: 0.78;
     in-out property <float> splash_miffy_scale: 0.26;
@@ -135,6 +136,9 @@ export component MainWindow inherits Window {
     // Study Timer & In-App Audio
     in-out property <bool> study_has_bg: false;
     in-out property <image> study_bg;
+    in-out property <bool> study_has_gif: false;
+    in-out property <[image]> study_gif_frames: [];
+    in-out property <int> study_gif_idx: 0;
     in-out property <string> study_theme_name: "Study Room";
     in-out property <string> study_time_text: "00:00:00";
     in-out property <string> study_mode: "stopwatch";
@@ -147,20 +151,25 @@ export component MainWindow inherits Window {
     in-out property <string> study_week_text: "0h 0m";
     in-out property <string> audio_status_text: "Ready — pick a soundscape";
     in-out property <bool> audio_playing: false;
-    in-out property <int> audio_volume_pct: 70;
+    in-out property <int> audio_volume_pct: 60;
+    in-out property <int> audio_ambient_volume_pct: 32;
     in-out property <bool> audio_loop: true;
-    in-out property <[SoundscapeItem]> soundscapes: [];
+    in-out property <[SoundscapeItem]> music_tracks: [];
+    in-out property <[SoundscapeItem]> ambient_tracks: [];
 
     // Calendar
     in-out property <int> cal_theme_idx: 0;
     in-out property <string> cal_theme_name: "Warm Cream";
     in-out property <string> cal_month_title: "December 2026";
+    in-out property <string> cal_mini_month_title: "December 2026";
+    in-out property <[string]> cal_mini_weekdays: [];
     in-out property <string> cal_selected_date: "2026-12-08";
     in-out property <string> cal_category_filter: "All";
     in-out property <string> cal_sync_status: "";
     in-out property <int> cal_today_count: 0;
     in-out property <int> cal_view_mode: 0;
     in-out property <[CalDayCell]> cal_days: [];
+    in-out property <[CalMiniDay]> cal_mini_days: [];
     in-out property <[CalFeedItem]> cal_feeds: [];
     in-out property <[CalWeekDay]> cal_week_days: [];
     in-out property <[CalAllDayItem]> cal_all_day: [];
@@ -282,10 +291,13 @@ export component MainWindow inherits Window {
     callback audio_toggle_pause();
     callback audio_stop();
     callback audio_adjust_volume(float);
+    callback audio_adjust_ambient_volume(float);
     callback audio_toggle_loop();
     callback audio_add_stream(string, string);
+    callback audio_reload_music();
 
     callback cal_shift_month(int);
+    callback cal_mini_shift_month(int);
     callback cal_jump_today();
     callback cal_select_date(string);
     callback cal_set_filter(string);
@@ -585,24 +597,32 @@ export component MainWindow inherits Window {
         if root.active_view == 5 : StudyView {
             vertical-stretch: 1; is_night: root.is_night;
             has_bg: root.study_has_bg; bg_image: root.study_bg; theme_name: root.study_theme_name;
+            has_gif: root.study_has_gif; gif_frames: root.study_gif_frames;
+            gif_idx <=> root.study_gif_idx;
             time_text: root.study_time_text; mode: root.study_mode; mode_label: root.study_mode_label;
             running: root.study_running; custom_mins: root.study_custom_mins; subject: root.study_subject;
             today_text: root.study_today_text; streak_text: root.study_streak_text; week_text: root.study_week_text;
             audio_status: root.audio_status_text; audio_playing: root.audio_playing;
-            audio_volume_pct: root.audio_volume_pct; audio_loop: root.audio_loop; soundscapes: root.soundscapes;
+            audio_volume_pct: root.audio_volume_pct; ambient_volume_pct: root.audio_ambient_volume_pct;
+            audio_loop: root.audio_loop; music_tracks: root.music_tracks; ambient_tracks: root.ambient_tracks;
             set_mode(m) => { root.study_set_mode(m); } adjust_custom(d) => { root.study_adjust_custom(d); }
             toggle_run => { root.study_toggle_run(); } reset_timer => { root.study_reset(); }
             save_session => { root.study_save_session(); } set_subject(s) => { root.study_set_subject(s); }
             cycle_theme(d) => { root.study_cycle_theme(d); } play_track(id) => { root.audio_play_track(id); }
             toggle_audio_pause => { root.audio_toggle_pause(); } stop_audio => { root.audio_stop(); }
-            adjust_volume(d) => { root.audio_adjust_volume(d); } toggle_loop => { root.audio_toggle_loop(); }
+            adjust_volume(d) => { root.audio_adjust_volume(d); }
+            adjust_ambient_volume(d) => { root.audio_adjust_ambient_volume(d); }
+            toggle_loop => { root.audio_toggle_loop(); }
             add_stream(t, u) => { root.audio_add_stream(t, u); }
+            reload_music => { root.audio_reload_music(); }
         }
 
         if root.active_view == 6 : CalendarView {
             vertical-stretch: 1; is_night: root.is_night;
             theme_idx: root.cal_theme_idx; theme_name: root.cal_theme_name;
             month_title: root.cal_month_title; selected_date: root.cal_selected_date;
+            mini_month_title: root.cal_mini_month_title; mini_days: root.cal_mini_days;
+            mini_weekdays: root.cal_mini_weekdays;
             category_filter: root.cal_category_filter;
             sync_status: root.cal_sync_status; days: root.cal_days;
             feeds: root.cal_feeds;
@@ -616,6 +636,7 @@ export component MainWindow inherits Window {
             modal_title <=> root.cal_modal_title; modal_category <=> root.cal_modal_category;
             modal_editing_id <=> root.cal_modal_editing_id;
             shift_month(d) => { root.cal_shift_month(d); } jump_today => { root.cal_jump_today(); }
+            mini_shift_month(d) => { root.cal_mini_shift_month(d); }
             select_date(d) => { root.cal_select_date(d); } set_filter(f) => { root.cal_set_filter(f); }
             cycle_theme => { root.cal_cycle_theme(); } set_view(m) => { root.cal_set_view(m); }
             week_slot_clicked(d, y) => { root.cal_week_slot_clicked(d, y); }
@@ -752,9 +773,10 @@ export component MainWindow inherits Window {
     if root.splash_active : SplashScreen {
         current_frame: root.splash_frame;
         show_video: root.splash_show_video;
-        bloom_progress: root.splash_bloom_progress;
-        cream_opacity: root.splash_cream_opacity;
-        reveal_progress: root.splash_reveal_progress;
+        video_opacity: root.splash_video_opacity;
+        veil_opacity: root.splash_veil_opacity;
+        glow_spread: root.splash_glow_spread;
+        leaf_progress: root.splash_leaf_progress;
         skip_splash => { root.skip_splash(); }
     }
 }
