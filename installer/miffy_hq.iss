@@ -98,6 +98,8 @@ Source: "assets\splash_bg.png"; DestDir: "{app}\assets"; Flags: ignoreversion
 Source: "assets\splash_tree.png"; DestDir: "{app}\assets"; Flags: ignoreversion
 Source: "assets\splash_intro.mp4"; DestDir: "{app}\assets"; Flags: ignoreversion
 Source: "assets\splash_frames\*.png"; DestDir: "{app}\assets\splash_frames"; Flags: ignoreversion
+; The asset bundle version keeps fresh installs in sync on first launch.
+Source: "assets\.asset_version"; DestDir: "{app}\assets"; Flags: ignoreversion
 
 ; Character packs, user avatars and study scenes. These are non-secret images.
 Source: "assets\packs\*"; DestDir: "{app}\assets\packs"; Flags: ignoreversion recursesubdirs createallsubdirs

@@ -131,10 +131,19 @@ fn main() {
     // The updater runs before any window is created. If it installs a new
     // binary it relaunches with --skip-update-check and exits the old process.
     let skip_update_check = std::env::args().any(|arg| arg == "--skip-update-check");
-    let updater_window = if skip_update_check {
+    // A relaunch after an exe-only update skips the version check, but it
+    // still needs to catch up on disk assets. When both are current there is
+    // no updater window at all.
+    let assets_ready = updater::assets_match_version(Path::new("assets"));
+    let updater_window = if skip_update_check && assets_ready {
         None
     } else {
-        match updater::run_prelaunch() {
+        let mode = if skip_update_check {
+            updater::UpdateMode::AssetsOnly
+        } else {
+            updater::UpdateMode::Normal
+        };
+        match updater::run_prelaunch(mode) {
             Ok(window) => Some(window),
             Err(err) => {
                 eprintln!("[updater] {err}");

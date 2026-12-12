@@ -1,24 +1,39 @@
 //! Pre-launch automatic updater.
 //!
 //! The updater window is created before `MainWindow`. It checks the latest
-//! GitHub Release, downloads `miffy-hq.exe`, swaps it with `self_replace`, and
-//! relaunches with `--skip-update-check`. If anything fails, times out, or no
-//! update exists, the window closes and the normal app (and splash) starts.
+//! GitHub Release, syncs the storybook asset bundle, and then swaps in
+//! `miffy-hq.exe` with `self_replace`. If an update is installed it relaunches
+//! with `--skip-update-check`.
+//!
+//! A second path runs when the app was relaunched after an exe-only update: if
+//! `assets/.asset_version` does not match this binary, the same window fetches
+//! and installs the asset bundle before the splash starts. Every asset write is
+//! confined to `assets/`; staging and backup folders sit next to it.
 
 use serde_json::Value;
 use slint::{ComponentHandle, PhysicalPosition, Timer, TimerMode};
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use zip::read::ZipFile;
+use zip::ZipArchive;
 
 use crate::UpdaterWindow;
 
 const GITHUB_OWNER: &str = "ViruZero";
 const GITHUB_REPO: &str = "miffy-hq";
 const UPDATE_ASSET: &str = "miffy-hq.exe";
+const ASSET_BUNDLE: &str = "miffy-hq-assets.zip";
+const ASSET_VERSION_FILE: &str = ".asset_version";
+const ASSETS_DIR: &str = "assets";
+const STAGING_DIR: &str = "assets_staging";
+const OLD_ASSETS_DIR: &str = "assets_old";
+// These folders accept user-created content. A bundle update overwrites the
+// files it ships, but keeps custom files that are not in the new bundle.
+const USER_ASSET_DIRS: &[&str] = &["music", "avatars", "packs", "study"];
 const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const API_TIMEOUT: Duration = Duration::from_millis(2200);
@@ -31,6 +46,7 @@ const INSTALLING_PAUSE: Duration = Duration::from_millis(350);
 enum Phase {
     Checking,
     Downloading,
+    Unpacking,
     Installing,
     Starting,
 }
@@ -74,12 +90,12 @@ impl UiState {
         }
     }
 
-    fn downloading(version: &str, size: u64) -> Self {
+    fn downloading(version: &str, label: &str, size: u64) -> Self {
         Self {
             phase: Phase::Downloading,
-            status: "Downloading update... 0%".into(),
-            detail: format!("Miffy HQ {version} is on its way..."),
-            subdetail: "Downloading miffy-hq.exe...".into(),
+            status: "Downloading updates...".into(),
+            detail: format!("Miffy HQ v{version} is on its way..."),
+            subdetail: format!("Downloading {label}..."),
             size_text: if size > 0 {
                 format!("0.0 MB of {}", format_mb(size))
             } else {
@@ -91,11 +107,24 @@ impl UiState {
         }
     }
 
+    fn unpacking(version: &str, total_files: usize) -> Self {
+        Self {
+            phase: Phase::Unpacking,
+            status: "Unpacking storybook assets...".into(),
+            detail: format!("Miffy HQ v{version}"),
+            subdetail: "Unpacking: assets/".into(),
+            size_text: format!("0 / {total_files} files"),
+            progress: 0.0,
+            show_size: true,
+            show_skip: true,
+        }
+    }
+
     fn installing(version: &str, size: u64) -> Self {
         Self {
             phase: Phase::Installing,
             status: "Installing update...".into(),
-            detail: format!("Swapping in Miffy HQ {version}..."),
+            detail: format!("Swapping in Miffy HQ v{version}..."),
             subdetail: "Miffy HQ will reopen in a moment.".into(),
             size_text: if size > 0 {
                 format!("{} of {}", format_mb(size), format_mb(size))
@@ -112,6 +141,7 @@ impl UiState {
 struct Shared {
     state: Mutex<UiState>,
     cancel: AtomicBool,
+    cancel_allowed: AtomicBool,
     done: AtomicBool,
 }
 
@@ -120,6 +150,7 @@ impl Shared {
         Arc::new(Self {
             state: Mutex::new(UiState::checking()),
             cancel: AtomicBool::new(false),
+            cancel_allowed: AtomicBool::new(true),
             done: AtomicBool::new(false),
         })
     }
@@ -138,13 +169,33 @@ impl Shared {
     }
 
     fn phase(&self) -> Phase {
-        self.state.lock().map(|state| state.phase).unwrap_or(Phase::Checking)
+        self.state
+            .lock()
+            .map(|state| state.phase)
+            .unwrap_or(Phase::Checking)
     }
 
     fn start_fallback(&self, detail: impl Into<String>) {
         self.cancel.store(true, Ordering::SeqCst);
         self.set(|state| *state = UiState::starting(detail));
     }
+
+    fn request_cancel(&self) -> bool {
+        if !self.cancel_allowed.load(Ordering::SeqCst) {
+            return false;
+        }
+        self.start_fallback("Opening your workspace with the current version...");
+        self.done.store(true, Ordering::SeqCst);
+        true
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum UpdateMode {
+    /// Check the latest release and update the executable and assets.
+    Normal,
+    /// The executable was just replaced. Only catch up the asset bundle.
+    AssetsOnly,
 }
 
 #[derive(Clone, Debug)]
@@ -154,16 +205,49 @@ struct ReleaseAsset {
     size: u64,
 }
 
-enum CheckOutcome {
-    Update(ReleaseAsset),
-    Fallback(String),
+struct ReleaseInfo {
+    tag: String,
+    version: String,
+    json: Value,
+}
+
+impl ReleaseInfo {
+    fn asset(&self, name: &str) -> Option<ReleaseAsset> {
+        pick_asset(&self.json, name, &self.version)
+    }
+}
+
+enum ReleaseFetch {
+    NotFound,
+    Error(String),
+}
+
+/// True when the on-disk asset bundle matches this binary's version.
+pub fn assets_match_version(assets_dir: &Path) -> bool {
+    asset_version(assets_dir)
+        .map(|version| version == CURRENT_VERSION)
+        .unwrap_or(false)
+}
+
+fn asset_version(assets_dir: &Path) -> Option<String> {
+    fs::read_to_string(assets_dir.join(ASSET_VERSION_FILE))
+        .ok()
+        .map(|raw| normalize_version(raw.trim()))
+        .filter(|version| !version.is_empty())
+}
+
+fn write_asset_version(dir: &Path, version: &str) -> Result<(), String> {
+    fs::create_dir_all(dir)
+        .map_err(|err| format!("Cannot create the asset folder ({err})."))?;
+    fs::write(dir.join(ASSET_VERSION_FILE), normalize_version(version))
+        .map_err(|err| format!("Cannot write the asset version ({err})."))
 }
 
 /// Show the framed updater and run its event loop. Returns the still-visible
 /// window so the caller can keep it on screen while the main window loads.
 /// The caller hides it immediately before showing the splash. If an update was
 /// installed, this function spawns the new process and exits instead.
-pub fn run_prelaunch() -> Result<UpdaterWindow, String> {
+pub fn run_prelaunch(mode: UpdateMode) -> Result<UpdaterWindow, String> {
     let window = UpdaterWindow::new().map_err(|err| format!("cannot create updater window: {err}"))?;
     window.set_version_text(format!("Miffy HQ v{CURRENT_VERSION} • Auto-updater").into());
 
@@ -171,11 +255,7 @@ pub fn run_prelaunch() -> Result<UpdaterWindow, String> {
     {
         let shared = shared.clone();
         window.on_skip(move || {
-            // Skip is hidden while installing. Ignore a late click then.
-            if shared.phase() != Phase::Installing {
-                shared.start_fallback("Opening your workspace with the current version...");
-                shared.done.store(true, Ordering::SeqCst);
-            }
+            shared.request_cancel();
         });
     }
 
@@ -212,7 +292,7 @@ pub fn run_prelaunch() -> Result<UpdaterWindow, String> {
         });
     }
 
-    spawn_worker(shared.clone());
+    spawn_worker(shared.clone(), mode);
 
     let loop_result = slint::run_event_loop();
     timer.stop();
@@ -221,27 +301,25 @@ pub fn run_prelaunch() -> Result<UpdaterWindow, String> {
     Ok(window)
 }
 
-fn spawn_worker(shared: Arc<Shared>) {
+fn spawn_worker(shared: Arc<Shared>, mode: UpdateMode) {
     std::thread::spawn(move || {
-        let outcome = check_for_update(&shared);
+        let result = match mode {
+            UpdateMode::Normal => run_normal_update(&shared),
+            UpdateMode::AssetsOnly => run_asset_catch_up(&shared),
+        };
         if shared.cancel.load(Ordering::SeqCst) {
             return;
         }
 
-        match outcome {
-            CheckOutcome::Fallback(detail) => {
+        match result {
+            Ok(WorkerOutcome::Restarted) => return, // process::exit was called
+            Ok(WorkerOutcome::Launch(detail)) => {
                 shared.set(|state| *state = UiState::starting(detail));
                 std::thread::sleep(FALLBACK_PAUSE);
             }
-            CheckOutcome::Update(asset) => {
-                match download_and_install(&asset, &shared) {
-                    InstallResult::Installed => return, // process::exit was called
-                    InstallResult::Cancelled => return,
-                    InstallResult::Failed(message) => {
-                        shared.set(|state| *state = UiState::starting(message));
-                        std::thread::sleep(FALLBACK_PAUSE);
-                    }
-                }
+            Err(message) => {
+                shared.set(|state| *state = UiState::starting(message));
+                std::thread::sleep(FALLBACK_PAUSE);
             }
         }
 
@@ -249,83 +327,212 @@ fn spawn_worker(shared: Arc<Shared>) {
     });
 }
 
-fn check_for_update(shared: &Shared) -> CheckOutcome {
+enum WorkerOutcome {
+    Restarted,
+    Launch(String),
+}
+
+fn run_normal_update(shared: &Shared) -> Result<WorkerOutcome, String> {
+    // If a previous run was interrupted after moving assets aside, put them
+    // back before any network work. An offline launch must still have artwork.
+    if let Err(err) = recover_assets(
+        Path::new(ASSETS_DIR),
+        Path::new(OLD_ASSETS_DIR),
+        Path::new(STAGING_DIR),
+    ) {
+        return Err(err);
+    }
     if shared.cancel.load(Ordering::SeqCst) {
-        return CheckOutcome::Fallback("Opening Miffy HQ...".to_string());
+        return Err("Update cancelled.".to_string());
     }
 
-    let url = format!("https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO}/releases/latest");
+    let release = match fetch_release_info(&latest_release_url()) {
+        Ok(release) => release,
+        Err(ReleaseFetch::NotFound) => {
+            return Ok(WorkerOutcome::Launch(
+                "No published update yet. Starting Miffy HQ...".to_string(),
+            ))
+        }
+        Err(ReleaseFetch::Error(message)) => return Err(message),
+    };
+
+    if shared.cancel.load(Ordering::SeqCst) {
+        return Err("Update cancelled.".to_string());
+    }
+
+    if !is_at_least(&release.tag, CURRENT_VERSION) {
+        return Ok(WorkerOutcome::Launch(format!(
+            "Miffy HQ v{CURRENT_VERSION} is up to date."
+        )));
+    }
+
+    let assets_current = asset_version(Path::new(ASSETS_DIR)).as_deref()
+        == Some(release.version.as_str());
+    let newer = is_newer(&release.tag, CURRENT_VERSION);
+
+    if !newer && assets_current {
+        return Ok(WorkerOutcome::Launch(format!(
+            "Miffy HQ v{CURRENT_VERSION} is up to date."
+        )));
+    }
+
+    if !assets_current {
+        if let Some(asset) = release.asset(ASSET_BUNDLE) {
+            if let Err(err) = sync_assets(shared, &asset, &release.version) {
+                if shared.cancel.load(Ordering::SeqCst) {
+                    return Err(err);
+                }
+                // The code update can still proceed. The new binary's
+                // post-update check will retry the asset bundle next launch.
+                eprintln!("[updater] asset update skipped: {err}");
+            }
+        }
+    }
+
+    if !newer {
+        return Ok(WorkerOutcome::Launch(format!(
+            "Miffy HQ v{CURRENT_VERSION} is up to date."
+        )));
+    }
+
+    let exe = release
+        .asset(UPDATE_ASSET)
+        .ok_or_else(|| "The release has no Windows update file yet.".to_string())?;
+    match download_and_install(&exe, shared) {
+        InstallResult::Installed => Ok(WorkerOutcome::Restarted),
+        InstallResult::Cancelled => Err("Update cancelled.".to_string()),
+        InstallResult::Failed(message) => Err(message),
+    }
+}
+
+fn run_asset_catch_up(shared: &Shared) -> Result<WorkerOutcome, String> {
+    if let Err(err) = recover_assets(
+        Path::new(ASSETS_DIR),
+        Path::new(OLD_ASSETS_DIR),
+        Path::new(STAGING_DIR),
+    ) {
+        return Err(err);
+    }
+    if shared.cancel.load(Ordering::SeqCst) {
+        return Err("Update cancelled.".to_string());
+    }
+
+    if assets_match_version(Path::new(ASSETS_DIR)) {
+        return Ok(WorkerOutcome::Launch(
+            "Storybook assets are up to date.".to_string(),
+        ));
+    }
+
+    let release = fetch_release_for_current()?;
+    if shared.cancel.load(Ordering::SeqCst) {
+        return Err("Update cancelled.".to_string());
+    }
+    let asset = release.asset(ASSET_BUNDLE).ok_or_else(|| {
+        "This release has no storybook asset bundle yet. Starting Miffy HQ...".to_string()
+    })?;
+    sync_assets(shared, &asset, &release.version)?;
+    Ok(WorkerOutcome::Launch(
+        "Storybook assets are up to date.".to_string(),
+    ))
+}
+
+fn fetch_release_for_current() -> Result<ReleaseInfo, String> {
+    let tag_url = format!(
+        "https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO}/releases/tags/v{CURRENT_VERSION}"
+    );
+    match fetch_release_info(&tag_url) {
+        Ok(release) => Ok(release),
+        Err(ReleaseFetch::NotFound) => {
+            let release = fetch_release_info(&latest_release_url()).map_err(release_error)?;
+            if !is_at_least(&release.tag, CURRENT_VERSION) {
+                return Err("No matching storybook asset release was found.".to_string());
+            }
+            Ok(release)
+        }
+        Err(ReleaseFetch::Error(message)) => Err(message),
+    }
+}
+
+fn latest_release_url() -> String {
+    format!("https://api.github.com/repos/{GITHUB_OWNER}/{GITHUB_REPO}/releases/latest")
+}
+
+fn release_error(error: ReleaseFetch) -> String {
+    match error {
+        ReleaseFetch::NotFound => "No published release was found.".to_string(),
+        ReleaseFetch::Error(message) => message,
+    }
+}
+
+fn fetch_release_info(url: &str) -> Result<ReleaseInfo, ReleaseFetch> {
     let agent = ureq::AgentBuilder::new().timeout(API_TIMEOUT).build();
     let response = agent
-        .get(&url)
+        .get(url)
         .set("User-Agent", "Miffy-HQ-Updater")
         .set("Accept", "application/vnd.github+json")
         .call();
 
     let response = match response {
         Ok(response) => response,
-        Err(ureq::Error::Status(404, _)) => {
-            return CheckOutcome::Fallback("No published update yet. Starting Miffy HQ...".to_string())
-        }
+        Err(ureq::Error::Status(404, _)) => return Err(ReleaseFetch::NotFound),
         Err(ureq::Error::Status(403, _)) => {
-            return CheckOutcome::Fallback(
-                "GitHub is rate-limiting update checks. Starting Miffy HQ...".to_string(),
-            )
+            return Err(ReleaseFetch::Error(
+                "GitHub is rate-limiting update checks.".to_string(),
+            ))
         }
         Err(ureq::Error::Status(code, _)) => {
-            return CheckOutcome::Fallback(format!("GitHub returned HTTP {code}. Starting Miffy HQ..."))
+            return Err(ReleaseFetch::Error(format!(
+                "GitHub returned HTTP {code}."
+            )))
         }
         Err(ureq::Error::Transport(err)) => {
-            return CheckOutcome::Fallback(format!("Could not reach GitHub ({err}). Starting Miffy HQ..."))
+            return Err(ReleaseFetch::Error(format!(
+                "Could not reach GitHub ({err})."
+            )))
         }
     };
 
-    let json: Value = match response.into_json() {
-        Ok(json) => json,
-        Err(_) => {
-            return CheckOutcome::Fallback(
-                "GitHub sent an unexpected reply. Starting Miffy HQ...".to_string(),
-            )
-        }
-    };
-
-    let tag = match json.get("tag_name").and_then(Value::as_str) {
-        Some(tag) => tag,
-        None => {
-            return CheckOutcome::Fallback(
-                "The latest release has no version tag. Starting Miffy HQ...".to_string(),
-            )
-        }
-    };
-
-    if !is_newer(tag, CURRENT_VERSION) {
-        return CheckOutcome::Fallback(format!("Miffy HQ v{CURRENT_VERSION} is up to date."));
+    let json: Value = response
+        .into_json()
+        .map_err(|_| ReleaseFetch::Error("GitHub sent an unexpected reply.".to_string()))?;
+    let tag = json
+        .get("tag_name")
+        .and_then(Value::as_str)
+        .ok_or_else(|| ReleaseFetch::Error("The release has no version tag.".to_string()))?;
+    let version = normalize_version(tag);
+    if version.is_empty() {
+        return Err(ReleaseFetch::Error(
+            "The release has an empty version tag.".to_string(),
+        ));
     }
-
-    match pick_binary_asset(&json, tag) {
-        Some(asset) => CheckOutcome::Update(asset),
-        None => CheckOutcome::Fallback(
-            "The latest release has no Windows update file yet. Starting Miffy HQ...".to_string(),
-        ),
-    }
+    Ok(ReleaseInfo {
+        tag: tag.to_string(),
+        version,
+        json,
+    })
 }
 
-fn pick_binary_asset(json: &Value, version: &str) -> Option<ReleaseAsset> {
+fn pick_asset(json: &Value, name: &str, version: &str) -> Option<ReleaseAsset> {
     let assets = json.get("assets")?.as_array()?;
     for asset in assets {
-        let name = asset.get("name").and_then(Value::as_str).unwrap_or("");
-        if !name.eq_ignore_ascii_case(UPDATE_ASSET) {
+        let asset_name = asset.get("name").and_then(Value::as_str).unwrap_or("");
+        if !asset_name.eq_ignore_ascii_case(name) {
             continue;
         }
         let url = asset.get("browser_download_url").and_then(Value::as_str)?;
         let size = asset.get("size").and_then(Value::as_u64).unwrap_or(0);
         return Some(ReleaseAsset {
-            version: version.trim_start_matches(['v', 'V']).to_string(),
+            version: normalize_version(version),
             url: url.to_string(),
             size,
         });
     }
     None
+}
+
+#[cfg(test)]
+fn pick_binary_asset(json: &Value, version: &str) -> Option<ReleaseAsset> {
+    pick_asset(json, UPDATE_ASSET, version)
 }
 
 enum InstallResult {
@@ -335,11 +542,11 @@ enum InstallResult {
 }
 
 fn download_and_install(asset: &ReleaseAsset, shared: &Shared) -> InstallResult {
-    shared.set(|state| *state = UiState::downloading(&asset.version, asset.size));
+    shared.set(|state| *state = UiState::downloading(&asset.version, UPDATE_ASSET, asset.size));
 
     let temp_path = std::env::temp_dir().join(format!("miffy-hq-update-{}.exe", std::process::id()));
-    if let Err(message) = download(asset, shared, &temp_path) {
-        let _ = std::fs::remove_file(&temp_path);
+    if let Err(message) = download_to_file(asset, shared, &temp_path, UPDATE_ASSET, true) {
+        let _ = fs::remove_file(&temp_path);
         if shared.cancel.load(Ordering::SeqCst) {
             return InstallResult::Cancelled;
         }
@@ -347,20 +554,21 @@ fn download_and_install(asset: &ReleaseAsset, shared: &Shared) -> InstallResult 
     }
 
     if shared.cancel.load(Ordering::SeqCst) {
-        let _ = std::fs::remove_file(&temp_path);
+        let _ = fs::remove_file(&temp_path);
         return InstallResult::Cancelled;
     }
 
+    shared.cancel_allowed.store(false, Ordering::SeqCst);
     shared.set(|state| *state = UiState::installing(&asset.version, asset.size));
     std::thread::sleep(INSTALLING_PAUSE);
 
     if shared.cancel.load(Ordering::SeqCst) {
-        let _ = std::fs::remove_file(&temp_path);
+        let _ = fs::remove_file(&temp_path);
         return InstallResult::Cancelled;
     }
 
     if let Err(err) = self_replace::self_replace(&temp_path) {
-        let _ = std::fs::remove_file(&temp_path);
+        let _ = fs::remove_file(&temp_path);
         return InstallResult::Failed(format!(
             "The update could not be installed. Opening Miffy HQ... ({err})"
         ));
@@ -369,26 +577,36 @@ fn download_and_install(asset: &ReleaseAsset, shared: &Shared) -> InstallResult 
     match relaunch() {
         Ok(()) => InstallResult::Installed,
         Err(err) => InstallResult::Failed(format!(
-            "Miffy HQ {version} is installed, but it could not restart. Open it again. ({err})",
+            "Miffy HQ v{version} is installed, but it could not restart. Open it again. ({err})",
             version = asset.version
         )),
     }
 }
 
-fn download(asset: &ReleaseAsset, shared: &Shared, temp_path: &Path) -> Result<(), String> {
+fn download_to_file(
+    asset: &ReleaseAsset,
+    shared: &Shared,
+    temp_path: &Path,
+    label: &str,
+    require_mz: bool,
+) -> Result<(), String> {
+    if shared.cancel.load(Ordering::SeqCst) {
+        return Err("Update cancelled.".to_string());
+    }
+
     let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(6))
-        .timeout_read(Duration::from_secs(20))
+        .timeout_connect(Duration::from_secs(10))
+        .timeout_read(Duration::from_secs(30))
         .build();
     let response = agent
         .get(&asset.url)
         .set("User-Agent", "Miffy-HQ-Updater")
         .call()
-        .map_err(|err| format!("The update download failed ({err}). Starting the current version..."))?;
+        .map_err(|err| format!("The download failed ({err})."))?;
 
     let mut reader = response.into_reader();
     let mut file = File::create(temp_path)
-        .map_err(|err| format!("Cannot create the update file ({err}). Starting the current version..."))?;
+        .map_err(|err| format!("Cannot create the update file ({err})."))?;
 
     let total = asset.size;
     let mut downloaded: u64 = 0;
@@ -398,22 +616,24 @@ fn download(asset: &ReleaseAsset, shared: &Shared, temp_path: &Path) -> Result<(
     loop {
         if shared.cancel.load(Ordering::SeqCst) {
             drop(file);
-            let _ = std::fs::remove_file(temp_path);
-            return Err("Update cancelled.".into());
+            let _ = fs::remove_file(temp_path);
+            return Err("Update cancelled.".to_string());
         }
 
         let read = reader
             .read(&mut buffer)
-            .map_err(|err| format!("The update download stopped ({err}). Starting the current version..."))?;
+            .map_err(|err| format!("The download stopped ({err})."))?;
         if read == 0 {
             break;
         }
 
         file.write_all(&buffer[..read])
-            .map_err(|err| format!("Cannot write the update file ({err}). Starting the current version..."))?;
+            .map_err(|err| format!("Cannot write the update file ({err})."))?;
         downloaded += read as u64;
 
-        if last_update.elapsed() >= Duration::from_millis(80) || (total > 0 && downloaded >= total) {
+        if last_update.elapsed() >= Duration::from_millis(80)
+            || (total > 0 && downloaded >= total)
+        {
             let fraction = if total > 0 {
                 (downloaded as f32 / total as f32).clamp(0.0, 1.0)
             } else {
@@ -422,8 +642,17 @@ fn download(asset: &ReleaseAsset, shared: &Shared, temp_path: &Path) -> Result<(
             let percent = (fraction * 100.0).round() as i32;
             shared.set(|state| {
                 state.phase = Phase::Downloading;
+                state.status = "Downloading updates...".into();
                 state.progress = fraction;
-                state.status = format!("Downloading update... {percent}%");
+                state.subdetail = if total > 0 {
+                    format!(
+                        "Downloading {label}... {percent}% ({} / {})",
+                        format_mb(downloaded),
+                        format_mb(total)
+                    )
+                } else {
+                    format!("Downloading {label}... {} downloaded", format_mb(downloaded))
+                };
                 state.size_text = if total > 0 {
                     format!("{} of {}", format_mb(downloaded), format_mb(total))
                 } else {
@@ -435,26 +664,28 @@ fn download(asset: &ReleaseAsset, shared: &Shared, temp_path: &Path) -> Result<(
     }
 
     file.flush()
-        .map_err(|err| format!("Cannot finish the update file ({err}). Starting the current version..."))?;
+        .map_err(|err| format!("Cannot finish the update file ({err})."))?;
     drop(file);
 
     if total > 0 && downloaded != total {
-        let _ = std::fs::remove_file(temp_path);
-        return Err("The update download was incomplete. Starting the current version...".into());
+        let _ = fs::remove_file(temp_path);
+        return Err("The download was incomplete.".to_string());
     }
 
-    let mut magic = [0u8; 2];
-    File::open(temp_path)
-        .and_then(|mut file| file.read_exact(&mut magic))
-        .map_err(|_| "The update file could not be checked. Starting the current version...".to_string())?;
-    if &magic != b"MZ" {
-        let _ = std::fs::remove_file(temp_path);
-        return Err("The update file is not a Windows program. Starting the current version...".into());
+    if require_mz {
+        let mut magic = [0u8; 2];
+        File::open(temp_path)
+            .and_then(|mut file| file.read_exact(&mut magic))
+            .map_err(|_| "The app update file could not be checked.".to_string())?;
+        if &magic != b"MZ" {
+            let _ = fs::remove_file(temp_path);
+            return Err("The app update is not a Windows program.".to_string());
+        }
     }
 
     shared.set(|state| {
         state.progress = 1.0;
-        state.status = "Downloading update... 100%".into();
+        state.subdetail = format!("Downloaded {label}...");
         state.size_text = if total > 0 {
             format!("{} of {}", format_mb(total), format_mb(total))
         } else {
@@ -462,6 +693,276 @@ fn download(asset: &ReleaseAsset, shared: &Shared, temp_path: &Path) -> Result<(
         };
     });
 
+    Ok(())
+}
+
+fn sync_assets(shared: &Shared, asset: &ReleaseAsset, version: &str) -> Result<(), String> {
+    let assets = Path::new(ASSETS_DIR);
+    let staging = Path::new(STAGING_DIR);
+    let old = Path::new(OLD_ASSETS_DIR);
+    let temp = std::env::temp_dir().join(format!(
+        "miffy-hq-assets-{}.zip",
+        std::process::id()
+    ));
+    let _ = fs::remove_file(&temp);
+
+    shared.set(|state| *state = UiState::downloading(version, "assets", asset.size));
+    if let Err(err) = download_to_file(asset, shared, &temp, "assets", false) {
+        let _ = fs::remove_file(&temp);
+        return Err(err);
+    }
+
+    if shared.cancel.load(Ordering::SeqCst) {
+        let _ = fs::remove_file(&temp);
+        return Err("Update cancelled.".to_string());
+    }
+
+    if let Err(err) = recover_assets(assets, old, staging) {
+        let _ = fs::remove_file(&temp);
+        return Err(err);
+    }
+
+    let result = extract_zip_safe(&temp, staging, shared, version);
+    let _ = fs::remove_file(&temp);
+    if let Err(err) = result {
+        let _ = fs::remove_dir_all(staging);
+        return Err(err);
+    }
+
+    if let Err(err) = preserve_user_assets(assets, staging) {
+        let _ = fs::remove_dir_all(staging);
+        return Err(err);
+    }
+
+    if let Err(err) = write_asset_version(staging, version) {
+        let _ = fs::remove_dir_all(staging);
+        return Err(err);
+    }
+
+    if shared.cancel.load(Ordering::SeqCst) {
+        let _ = fs::remove_dir_all(staging);
+        return Err("Update cancelled.".to_string());
+    }
+
+    shared.cancel_allowed.store(false, Ordering::SeqCst);
+    if shared.cancel.load(Ordering::SeqCst) {
+        shared.cancel_allowed.store(true, Ordering::SeqCst);
+        let _ = fs::remove_dir_all(staging);
+        return Err("Update cancelled.".to_string());
+    }
+    shared.set(|state| {
+        state.phase = Phase::Unpacking;
+        state.status = "Unpacking storybook assets...".into();
+        state.subdetail = "Finalizing storybook assets...".into();
+        state.size_text.clear();
+        state.progress = 1.0;
+        state.show_skip = false;
+    });
+
+    let swap_result = swap_assets(assets, staging, old);
+    shared.cancel_allowed.store(true, Ordering::SeqCst);
+    if let Err(err) = swap_result {
+        shared.set(|state| state.show_skip = true);
+        return Err(err);
+    }
+
+    write_asset_version(assets, version)?;
+    shared.set(|state| state.show_skip = true);
+    Ok(())
+}
+
+/// Copy user-created files into the staged bundle. New bundle files always win;
+/// this only fills in paths the release does not provide.
+fn preserve_user_assets(assets: &Path, staging: &Path) -> Result<(), String> {
+    for dir in USER_ASSET_DIRS {
+        let old_dir = assets.join(dir);
+        if !old_dir.is_dir() {
+            continue;
+        }
+        copy_missing_files(&old_dir, &staging.join(dir))
+            .map_err(|err| format!("Cannot keep your assets/{dir} files ({err})."))?;
+    }
+    Ok(())
+}
+
+fn copy_missing_files(source: &Path, target: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(target)?;
+    for entry in fs::read_dir(source)? {
+        let entry = entry?;
+        let file_type = entry.file_type()?;
+        if file_type.is_symlink() {
+            continue;
+        }
+        let target_path = target.join(entry.file_name());
+        if file_type.is_dir() {
+            if target_path.exists() && !target_path.is_dir() {
+                continue;
+            }
+            copy_missing_files(&entry.path(), &target_path)?;
+        } else if file_type.is_file() && !target_path.exists() {
+            fs::copy(entry.path(), target_path)?;
+        }
+    }
+    Ok(())
+}
+
+/// Restore a backup left by an interrupted swap. Errors are returned so a
+/// caller never discards the only complete copy of assets.
+fn recover_assets(assets: &Path, old: &Path, staging: &Path) -> Result<(), String> {
+    if !assets.exists() && old.is_dir() {
+        fs::rename(old, assets)
+            .map_err(|err| format!("Cannot restore your assets ({err})."))?;
+    }
+    if assets.exists() && old.exists() {
+        fs::remove_dir_all(old)
+            .map_err(|err| format!("Cannot clean the old asset backup ({err})."))?;
+    }
+    if staging.exists() {
+        fs::remove_dir_all(staging)
+            .map_err(|err| format!("Cannot clean the staging folder ({err})."))?;
+    }
+    Ok(())
+}
+
+fn extract_zip_safe(
+    zip_path: &Path,
+    staging: &Path,
+    shared: &Shared,
+    version: &str,
+) -> Result<(), String> {
+    let file = File::open(zip_path)
+        .map_err(|err| format!("Cannot open the asset bundle ({err})."))?;
+    let mut archive = ZipArchive::new(file)
+        .map_err(|err| format!("The asset bundle is not a zip file ({err})."))?;
+    let total = archive.len();
+    if total == 0 {
+        return Err("The asset bundle is empty.".to_string());
+    }
+
+    // Validate every entry before writing anything. This rejects `..`,
+    // absolute paths, drive prefixes, and symlinks up front.
+    for index in 0..total {
+        let entry = archive.by_index(index).map_err(|err| {
+            format!("Cannot read asset bundle entry {} ({err}).", index + 1)
+        })?;
+        validate_entry(&entry)?;
+    }
+
+    fs::create_dir_all(staging)
+        .map_err(|err| format!("Cannot create the staging folder ({err})."))?;
+    shared.set(|state| *state = UiState::unpacking(version, total));
+
+    for index in 0..total {
+        if shared.cancel.load(Ordering::SeqCst) {
+            return Err("Update cancelled.".to_string());
+        }
+
+        let mut entry = archive.by_index(index).map_err(|err| {
+            format!("Cannot read asset bundle entry {} ({err}).", index + 1)
+        })?;
+        let relative = entry
+            .enclosed_name()
+            .ok_or_else(|| "Unsafe path in the asset bundle.".to_string())?;
+        let target = staging.join(&relative);
+        if !target.starts_with(staging) {
+            return Err("Unsafe path in the asset bundle.".to_string());
+        }
+
+        if entry.is_dir() {
+            fs::create_dir_all(&target)
+                .map_err(|err| format!("Cannot create assets/{relative:?} ({err})."))?;
+        } else {
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|err| format!("Cannot create assets/{relative:?} ({err})."))?;
+            }
+            let mut output = File::create(&target)
+                .map_err(|err| format!("Cannot write assets/{relative:?} ({err})."))?;
+            std::io::copy(&mut entry, &mut output)
+                .map_err(|err| format!("Cannot unpack assets/{relative:?} ({err})."))?;
+        }
+
+        let display = relative.to_string_lossy().replace('\\', "/");
+        let done = index + 1;
+        let fraction = done as f32 / total as f32;
+        shared.set(|state| {
+            state.phase = Phase::Unpacking;
+            state.status = "Unpacking storybook assets...".into();
+            state.subdetail = format!("Unpacking: assets/{display}");
+            state.size_text = format!("{done} / {total} files");
+            state.progress = fraction;
+        });
+    }
+
+    Ok(())
+}
+
+fn validate_entry<R: Read>(entry: &ZipFile<'_, R>) -> Result<(), String> {
+    let name = entry.name();
+    if safe_entry_path(name).is_none() {
+        return Err(format!("Unsafe path in the asset bundle: {name}"));
+    }
+    if entry.enclosed_name().is_none() {
+        return Err(format!("Unsafe path in the asset bundle: {name}"));
+    }
+    if let Some(mode) = entry.unix_mode() {
+        if mode & 0o170000 == 0o120000 {
+            return Err(format!("Symbolic links are not allowed: {name}"));
+        }
+    }
+    Ok(())
+}
+
+fn safe_entry_path(name: &str) -> Option<PathBuf> {
+    let path = Path::new(name);
+    if path.is_absolute() {
+        return None;
+    }
+    let mut clean = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::Normal(part) => clean.push(part),
+            _ => return None,
+        }
+    }
+    if clean.as_os_str().is_empty() {
+        None
+    } else {
+        Some(clean)
+    }
+}
+
+fn swap_assets(assets: &Path, staging: &Path, old: &Path) -> Result<(), String> {
+    if old.exists() {
+        fs::remove_dir_all(old)
+            .map_err(|err| format!("Cannot clear the old asset backup ({err})."))?;
+    }
+
+    let had_assets = assets.exists();
+    if had_assets {
+        fs::rename(assets, old)
+            .map_err(|err| format!("Cannot back up the current assets ({err})."))?;
+    }
+
+    if !staging.is_dir() {
+        if had_assets {
+            let _ = fs::rename(old, assets);
+        }
+        return Err("The staged assets are missing; the current assets were kept.".to_string());
+    }
+
+    if let Err(err) = fs::rename(staging, assets) {
+        if had_assets {
+            let _ = fs::rename(old, assets);
+        }
+        return Err(format!(
+            "Could not activate the new assets ({err}); the old assets were restored."
+        ));
+    }
+
+    if old.exists() {
+        let _ = fs::remove_dir_all(old);
+    }
     Ok(())
 }
 
@@ -504,21 +1005,36 @@ fn center(window: &UpdaterWindow) {
     }
 }
 
+fn normalize_version(raw: &str) -> String {
+    raw.trim().trim_start_matches(['v', 'V']).to_string()
+}
+
 fn parse_version(raw: &str) -> Option<(u64, u64, u64)> {
-    let trimmed = raw.trim().trim_start_matches(['v', 'V']);
+    let trimmed = normalize_version(raw);
     let core = trimmed.split(['-', '+']).next()?;
     let mut parts = core.split('.');
     let major = parts.next()?.parse().ok()?;
     let minor = parts.next().unwrap_or("0").parse().ok()?;
     let patch_text = parts.next().unwrap_or("0");
     let patch_digits: String = patch_text.chars().take_while(|c| c.is_ascii_digit()).collect();
-    let patch = if patch_digits.is_empty() { 0 } else { patch_digits.parse().ok()? };
+    let patch = if patch_digits.is_empty() {
+        0
+    } else {
+        patch_digits.parse().ok()?
+    };
     Some((major, minor, patch))
 }
 
 fn is_newer(latest: &str, current: &str) -> bool {
     match (parse_version(latest), parse_version(current)) {
         (Some(latest), Some(current)) => latest > current,
+        _ => false,
+    }
+}
+
+fn is_at_least(candidate: &str, current: &str) -> bool {
+    match (parse_version(candidate), parse_version(current)) {
+        (Some(candidate), Some(current)) => candidate >= current,
         _ => false,
     }
 }
@@ -530,6 +1046,176 @@ fn format_mb(bytes: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zip::write::SimpleFileOptions;
+    use zip::ZipWriter;
+
+    fn test_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "miffy_updater_{}_{}",
+            std::process::id(),
+            name
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        let _ = fs::create_dir_all(&dir);
+        dir
+    }
+
+    fn write_test_zip(path: &Path, files: &[(&str, &[u8])]) {
+        let file = File::create(path).unwrap();
+        let mut writer = ZipWriter::new(file);
+        let options =
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        for (name, bytes) in files {
+            writer.start_file(*name, options).unwrap();
+            writer.write_all(bytes).unwrap();
+        }
+        let _ = writer.finish().unwrap();
+    }
+
+    #[test]
+    fn detects_asset_version_mismatches() {
+        let dir = test_dir("asset_version");
+        assert!(!assets_match_version(&dir));
+
+        write_asset_version(&dir, CURRENT_VERSION).unwrap();
+        assert!(assets_match_version(&dir));
+
+        fs::write(dir.join(ASSET_VERSION_FILE), "v0.0.0").unwrap();
+        assert!(!assets_match_version(&dir));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rejects_zip_slip_paths() {
+        let dir = test_dir("zip_slip");
+        let zip_path = dir.join("bad.zip");
+        write_test_zip(&zip_path, &[("../escape.txt", b"nope")]);
+
+        let shared = Shared::new();
+        let staging = dir.join("staging");
+        let result = extract_zip_safe(&zip_path, &staging, &shared, CURRENT_VERSION);
+        assert!(result.is_err());
+        assert!(!dir.join("escape.txt").exists());
+
+        assert!(safe_entry_path("../escape.txt").is_none());
+        assert!(safe_entry_path("/absolute.txt").is_none());
+        assert!(safe_entry_path("C:\\absolute.txt").is_none());
+        assert!(safe_entry_path("splash/frame.png").is_some());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extracts_safe_nested_files() {
+        let dir = test_dir("zip_safe");
+        let zip_path = dir.join("assets.zip");
+        write_test_zip(&zip_path, &[("splash/frame.png", b"frame")]);
+
+        let shared = Shared::new();
+        let staging = dir.join("staging");
+        extract_zip_safe(&zip_path, &staging, &shared, CURRENT_VERSION).unwrap();
+        assert_eq!(
+            fs::read(staging.join("splash").join("frame.png")).unwrap(),
+            b"frame"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn preserves_user_assets_during_a_swap() {
+        let dir = test_dir("preserve");
+        let assets = dir.join("assets");
+        let staging = dir.join("assets_staging");
+
+        fs::create_dir_all(assets.join("music")).unwrap();
+        fs::write(assets.join("music").join("README.txt"), b"old note").unwrap();
+        fs::write(assets.join("music").join("my_song.mp3"), b"song").unwrap();
+        fs::create_dir_all(assets.join("avatars")).unwrap();
+        fs::write(assets.join("avatars").join("custom.png"), b"avatar").unwrap();
+        fs::create_dir_all(assets.join("packs").join("cozy")).unwrap();
+        fs::write(assets.join("packs").join("cozy").join("old.png"), b"pack").unwrap();
+
+        fs::create_dir_all(staging.join("music")).unwrap();
+        fs::write(staging.join("music").join("README.txt"), b"new note").unwrap();
+        fs::create_dir_all(staging.join("avatars")).unwrap();
+        fs::write(staging.join("avatars").join("default.png"), b"default").unwrap();
+
+        preserve_user_assets(&assets, &staging).unwrap();
+
+        assert_eq!(
+            fs::read(staging.join("music").join("README.txt")).unwrap(),
+            b"new note"
+        );
+        assert_eq!(
+            fs::read(staging.join("music").join("my_song.mp3")).unwrap(),
+            b"song"
+        );
+        assert_eq!(
+            fs::read(staging.join("avatars").join("custom.png")).unwrap(),
+            b"avatar"
+        );
+        assert_eq!(
+            fs::read(staging.join("avatars").join("default.png")).unwrap(),
+            b"default"
+        );
+        assert_eq!(
+            fs::read(staging.join("packs").join("cozy").join("old.png")).unwrap(),
+            b"pack"
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recovers_assets_after_a_crashed_swap() {
+        let dir = test_dir("recover");
+        let assets = dir.join("assets");
+        let staging = dir.join("assets_staging");
+        let old = dir.join("assets_old");
+
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("keep.txt"), b"keep").unwrap();
+        fs::create_dir_all(&staging).unwrap();
+        fs::write(staging.join("partial.txt"), b"partial").unwrap();
+
+        recover_assets(&assets, &old, &staging).unwrap();
+
+        assert!(assets.join("keep.txt").is_file());
+        assert!(!old.exists());
+        assert!(!staging.exists());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn swaps_assets_and_rolls_back() {
+        let dir = test_dir("swap");
+        let assets = dir.join("assets");
+        let staging = dir.join("assets_staging");
+        let old = dir.join("assets_old");
+
+        fs::create_dir_all(&assets).unwrap();
+        fs::write(assets.join("old.txt"), b"old").unwrap();
+        fs::create_dir_all(&staging).unwrap();
+        fs::write(staging.join("new.txt"), b"new").unwrap();
+
+        swap_assets(&assets, &staging, &old).unwrap();
+        assert!(assets.join("new.txt").is_file());
+        assert!(!assets.join("old.txt").exists());
+        assert!(!staging.exists());
+        assert!(!old.exists());
+
+        fs::create_dir_all(&assets).unwrap();
+        fs::write(assets.join("keep.txt"), b"keep").unwrap();
+        let result = swap_assets(&assets, &staging, &old);
+        assert!(result.is_err());
+        assert!(assets.join("keep.txt").is_file());
+        assert!(!old.exists());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn parses_plain_and_prefixed_versions() {
@@ -546,6 +1232,8 @@ mod tests {
         assert!(is_newer("1.0.0", "0.9.9"));
         assert!(!is_newer("v0.1.0", "0.1.0"));
         assert!(!is_newer("0.0.9", "0.1.0"));
+        assert!(is_at_least("v0.1.1", "0.1.1"));
+        assert!(!is_at_least("0.1.0", "0.1.1"));
     }
 
     #[test]
@@ -567,6 +1255,20 @@ mod tests {
             "assets": [{"name": "Miffy-HQ-Setup-v0.2.0.exe", "browser_download_url": "https://example.com/setup.exe", "size": 900}]
         });
         assert!(pick_binary_asset(&setup_only, "v0.2.0").is_none());
+    }
+
+    #[test]
+    fn picks_the_asset_bundle() {
+        let json = serde_json::json!({
+            "tag_name": "v0.2.0",
+            "assets": [
+                {"name": "miffy-hq-assets.zip", "browser_download_url": "https://example.com/assets.zip", "size": 4321}
+            ]
+        });
+        let asset = pick_asset(&json, ASSET_BUNDLE, "v0.2.0").expect("asset bundle");
+        assert_eq!(asset.url, "https://example.com/assets.zip");
+        assert_eq!(asset.size, 4321);
+        assert_eq!(asset.version, "0.2.0");
     }
 
     #[test]
