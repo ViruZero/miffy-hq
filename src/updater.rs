@@ -36,8 +36,15 @@ const OLD_ASSETS_DIR: &str = "assets_old";
 const USER_ASSET_DIRS: &[&str] = &["music", "avatars", "packs", "study"];
 const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+// Only the small GitHub metadata request uses a total deadline. File
+// downloads must not: the asset bundle can pass 200 MB, and a total deadline
+// would abort a slow but healthy download. They use per-read limits instead.
 const API_TIMEOUT: Duration = Duration::from_millis(2200);
-const CHECK_WINDOW: Duration = Duration::from_millis(2500);
+const DOWNLOAD_CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+const DOWNLOAD_READ_TIMEOUT: Duration = Duration::from_secs(120);
+// The asset bridge may need two metadata requests (exact tag, then latest),
+// so the give-up window covers both 2.2-second deadlines plus overhead.
+const CHECK_WINDOW: Duration = Duration::from_secs(6);
 const UI_TICK: Duration = Duration::from_millis(40);
 const FALLBACK_PAUSE: Duration = Duration::from_millis(800);
 const INSTALLING_PAUSE: Duration = Duration::from_millis(350);
@@ -271,7 +278,7 @@ pub fn run_prelaunch(mode: UpdateMode) -> Result<UpdaterWindow, String> {
             let Some(ui) = weak.upgrade() else { return };
 
             // A slow check must never keep the user on this screen. The
-            // network request itself also times out at 2.2 seconds.
+            // metadata requests also time out at 2.2 seconds each.
             if shared.phase() == Phase::Checking && started.elapsed() >= CHECK_WINDOW {
                 shared.start_fallback("The update check took too long. Opening Miffy HQ...");
                 shared.done.store(true, Ordering::SeqCst);
@@ -595,8 +602,8 @@ fn download_to_file(
     }
 
     let agent = ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(10))
-        .timeout_read(Duration::from_secs(30))
+        .timeout_connect(DOWNLOAD_CONNECT_TIMEOUT)
+        .timeout_read(DOWNLOAD_READ_TIMEOUT)
         .build();
     let response = agent
         .get(&asset.url)
@@ -766,7 +773,6 @@ fn sync_assets(shared: &Shared, asset: &ReleaseAsset, version: &str) -> Result<(
         return Err(err);
     }
 
-    write_asset_version(assets, version)?;
     shared.set(|state| state.show_skip = true);
     Ok(())
 }

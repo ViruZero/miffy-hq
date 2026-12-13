@@ -1,6 +1,6 @@
 [package]
 name = "miffy-hq"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 authors = ["Miffy HQ Team"]
 description = "A native Windows 11 desktop command center for bot monitoring and PC telemetry"
