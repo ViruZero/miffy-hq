@@ -437,7 +437,7 @@ impl HermesManager {
             g.woken_by_app && !g.pin_awake && g.state != HermesState::Sleeping
         };
         if should_stop {
-            stop_gateway_silent();
+            stop_gateway_detached();
         }
     }
 
@@ -530,7 +530,7 @@ fn start_gateway_silent() -> Result<(), String> {
     cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
-fn stop_gateway_silent() {
+fn gateway_stop_command() -> Command {
     let mut cmd = Command::new("cmd");
     cmd.args(["/C", "hermes", "gateway", "stop", "--yes"])
         .stdin(Stdio::null())
@@ -538,7 +538,17 @@ fn stop_gateway_silent() {
         .stderr(Stdio::null());
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
-    let _ = cmd.status();
+    cmd
+}
+
+fn stop_gateway_silent() {
+    let _ = gateway_stop_command().status();
+}
+
+/// Stop the gateway without waiting. At app exit a slow or hung Hermes CLI
+/// must never keep miffy-hq.exe in Task Manager after the window is gone.
+fn stop_gateway_detached() {
+    let _ = gateway_stop_command().spawn();
 }
 
 fn read_api_key() -> Option<String> {

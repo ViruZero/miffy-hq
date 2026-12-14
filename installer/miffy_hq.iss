@@ -46,6 +46,7 @@ DefaultDirName={localappdata}\Programs\Miffy HQ
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 DisableDirPage=no
+DisableReadyPage=no
 UsePreviousAppDir=yes
 PrivilegesRequired=lowest
 AllowNoIcons=no
@@ -176,6 +177,40 @@ Filename: "{app}\miffy-hq.exe"; Description: "Launch Miffy HQ"; StatusMsg: "Open
 Filename: "{app}\miffy-hq.exe"; Parameters: "--skip-update-check"; WorkingDir: "{app}"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [Code]
+// Inno fills DiskSpaceLabel with the exact size of the packaged payload.
+// Make it stand out on the Select Destination page. Silent updates keep
+// every wizard page hidden, so do not touch the wizard UI in that mode.
+procedure InitializeWizard;
+begin
+  if not WizardSilent then
+    WizardForm.DiskSpaceLabel.Font.Style := [fsBold];
+end;
+
+// Show the exact installed size in the Ready to Install summary. The Space
+// parameter is indentation, not a size. Reuse the label that Inno fills from
+// the [Files] payload on the Select Destination page; it also shows how much
+// space is free in the chosen folder.
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo,
+  MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  Result := '';
+  if MemoUserInfoInfo <> '' then
+    Result := Result + MemoUserInfoInfo + NewLine + NewLine;
+  if MemoDirInfo <> '' then
+    Result := Result + MemoDirInfo + NewLine + NewLine;
+  if MemoTypeInfo <> '' then
+    Result := Result + MemoTypeInfo + NewLine + NewLine;
+  if MemoComponentsInfo <> '' then
+    Result := Result + MemoComponentsInfo + NewLine + NewLine;
+  if MemoGroupInfo <> '' then
+    Result := Result + MemoGroupInfo + NewLine + NewLine;
+  if MemoTasksInfo <> '' then
+    Result := Result + MemoTasksInfo + NewLine + NewLine;
+
+  Result := Result + 'Storage' + NewLine;
+  Result := Result + WizardForm.DiskSpaceLabel.Caption;
+end;
+
 // Delete files that match a mask in one folder. Restart the search after
 // every delete so a shrinking listing cannot skip an entry. Stop on a locked
 // file or a matching folder to avoid an endless loop.

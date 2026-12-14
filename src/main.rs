@@ -60,16 +60,34 @@ fn parse_resolution(res: &str) -> (f32, f32) {
 fn apply_display_settings(w: &MainWindow, win_cfg: &config::WindowConfig) {
     match win_cfg.display_mode.as_str() {
         "fullscreen" => {
-            w.window().set_maximized(false);
+            // True borderless fullscreen: no title bar and no taskbar. Never
+            // maximize here. A maximize call next to fullscreen makes Windows
+            // fall back to a bordered maximized window. Also never restore a
+            // window that is already fullscreen: the restore can drop the
+            // borderless rectangle while winit still reports fullscreen.
+            if !w.get_fullscreen_active() {
+                w.window().set_maximized(false);
+            }
             w.window().set_fullscreen(true);
+            w.set_fullscreen_active(true);
             w.set_monitor_info(SharedString::from("Display: Fullscreen"));
         }
         "windowed" => {
             w.window().set_fullscreen(false);
             w.window().set_maximized(false);
             let (lw, lh) = parse_resolution(&win_cfg.resolution);
-            w.window().set_size(LogicalSize::new(lw, lh));
+            // Keep the restored window inside the monitor work area, so a
+            // fixed preset never hangs off the screen edge.
+            let scale = w.window().scale_factor().max(1.0);
+            let mut pw = lw * scale;
+            let mut ph = lh * scale;
+            if let Some(m) = window::find_top_monitor() {
+                pw = pw.min(m.width as f32);
+                ph = ph.min(m.height as f32);
+            }
+            w.window().set_size(LogicalSize::new(pw / scale, ph / scale));
             let label = if win_cfg.resolution == "auto" { "Auto-Fit (1366x820)" } else { win_cfg.resolution.as_str() };
+            w.set_fullscreen_active(false);
             w.set_monitor_info(SharedString::from(format!("Display: Windowed ({})", label)));
         }
         _ => {
@@ -83,9 +101,10 @@ fn apply_display_settings(w: &MainWindow, win_cfg: &config::WindowConfig) {
                     ));
                 }
             }
-            // Fresh installs keep the native titlebar and open maximized. A
-            // saved Windowed preference is handled above and is not changed.
+            // Windowed Fullscreen keeps the native titlebar and opens
+            // maximized. A saved Windowed preference is handled above.
             w.window().set_maximized(win_cfg.start_maximized);
+            w.set_fullscreen_active(false);
             w.set_monitor_info(SharedString::from(
                 if win_cfg.start_maximized { "Display: Windowed Fullscreen (Maximized)" } else { "Display: Windowed Fullscreen" },
             ));
@@ -93,7 +112,56 @@ fn apply_display_settings(w: &MainWindow, win_cfg: &config::WindowConfig) {
     }
 }
 
+/// winit can ignore `set_fullscreen(true)` while the native window does not
+/// exist yet. Run it again on the event loop right after `show()` so the first
+/// launch covers the whole screen on Windows, taskbar included.
+fn queue_startup_fullscreen(w: &MainWindow, win_cfg: &config::WindowConfig) {
+    if win_cfg.display_mode != "fullscreen" {
+        return;
+    }
+    let weak = w.as_weak();
+    let _ = slint::invoke_from_event_loop(move || {
+        if let Some(u) = weak.upgrade() {
+            // Only fullscreen. A restore call here would fight the borderless
+            // rectangle that Windows just applied.
+            u.window().set_fullscreen(true);
+        }
+    });
+}
+
+/// The one clean quit path: hide the window, then stop the event loop. When
+/// `ui.run()` returns, `run_app` saves the focus session, stops study audio and
+/// the splash track, and sleeps the Hermes gateway. `main` then returns, which
+/// drops the AppMutex handle the installer and updater wait on.
+fn request_quit(w: &MainWindow) {
+    let _ = w.hide();
+    let _ = slint::quit_event_loop();
+}
+
+/// Save a new window mode (and any resolution or maximize change) and return
+/// the updated window config for `apply_display_settings`.
+fn save_window_mode(
+    cfg: &Arc<Mutex<config::AppConfig>>,
+    path: &Path,
+    mode: &str,
+    resolution: Option<&str>,
+    start_maximized: Option<bool>,
+) -> config::WindowConfig {
+    let mut g = cfg.lock().unwrap();
+    g.window.display_mode = mode.to_string();
+    if let Some(res) = resolution {
+        g.window.resolution = res.to_string();
+    }
+    if let Some(maximized) = start_maximized {
+        g.window.start_maximized = maximized;
+    }
+    config::save_config(&g, path);
+    g.window.clone()
+}
+
 fn apply_top_monitor(w: &MainWindow) {
+    w.window().set_fullscreen(false);
+    w.set_fullscreen_active(false);
     if let Some(m) = window::find_top_monitor() {
         w.window().set_position(PhysicalPosition::new(m.left, m.top));
         w.window().set_size(PhysicalSize::new(m.width as u32, m.height.max(620) as u32));
@@ -283,13 +351,10 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
     }
     if let Some(first) = splash_frames.first() { ui.set_splash_frame(first.clone()); }
     ui.set_assets_status(assets_status_text());
-    {
-        let w_init = ui.as_weak();
-        let win_cfg = cfg.lock().unwrap().window.clone();
-        let _ = slint::invoke_from_event_loop(move || {
-            if let Some(u) = w_init.upgrade() { apply_display_settings(&u, &win_cfg); }
-        });
-    }
+    // Apply the saved mode before the first frame, then set fullscreen once
+    // more after show() for the winit backend (see queue_startup_fullscreen).
+    let startup_window = cfg.lock().unwrap().window.clone();
+    apply_display_settings(&ui, &startup_window);
 
     { let h = hermes.clone(); std::thread::spawn(move || h.sync_initial_state()); }
 
@@ -533,17 +598,40 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
             }
         });
     }
-    { let w = ui.as_weak(); ui.on_snap_top_monitor(move || { if let Some(u) = w.upgrade() { apply_top_monitor(&u); } }); }
+    {
+        let (w, c, p) = (ui.as_weak(), cfg.clone(), config_path.clone());
+        ui.on_snap_top_monitor(move || {
+            let Some(u) = w.upgrade() else { return; };
+            // Snapping uses a normal maximized window, so the saved mode follows
+            // it instead of restoring fullscreen on the next start.
+            let win_cfg = save_window_mode(&c, &p, "borderless", None, Some(true));
+            u.set_display_mode(win_cfg.display_mode.into());
+            apply_top_monitor(&u);
+        });
+    }
+    {
+        let (w, c, p) = (ui.as_weak(), cfg.clone(), config_path.clone());
+        ui.on_toggle_fullscreen(move || {
+            let Some(u) = w.upgrade() else { return; };
+            let entering = !u.get_fullscreen_active();
+            // Leaving fullscreen returns to a normal resizable window with the
+            // native titlebar and the taskbar.
+            let mode = if entering { "fullscreen" } else { "windowed" };
+            let win_cfg = save_window_mode(&c, &p, mode, None, None);
+            u.set_display_mode(win_cfg.display_mode.clone().into());
+            apply_display_settings(&u, &win_cfg);
+        });
+    }
+    {
+        let w = ui.as_weak();
+        ui.on_quit_app(move || {
+            if let Some(u) = w.upgrade() { request_quit(&u); }
+        });
+    }
     {
         let (w, c, p) = (ui.as_weak(), cfg.clone(), config_path.clone());
         ui.on_set_display_settings(move |mode, res| {
-            let win_cfg = {
-                let mut g = c.lock().unwrap();
-                g.window.display_mode = mode.to_string();
-                g.window.resolution = res.to_string();
-                config::save_config(&g, &p);
-                g.window.clone()
-            };
+            let win_cfg = save_window_mode(&c, &p, mode.as_str(), Some(res.as_str()), None);
             if let Some(u) = w.upgrade() {
                 u.set_display_mode(win_cfg.display_mode.clone().into());
                 u.set_window_resolution(win_cfg.resolution.clone().into());
@@ -846,7 +934,16 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
     if let Some(updater) = updater_window {
         let _ = updater.hide();
     }
+    let _ = ui.show();
+    queue_startup_fullscreen(&ui, &startup_window);
     let _ = ui.run();
+    // Final settings flush, then save the focus session and stop every audio
+    // track. main returns next, so no background thread outlives the process
+    // and the AppMutex handle is released.
+    {
+        let g = cfg.lock().unwrap();
+        config::save_config(&g, &config_path);
+    }
     study_ctrl.borrow_mut().shutdown();
     splash_audio.stop();
     hermes.shutdown_on_exit();

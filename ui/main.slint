@@ -112,8 +112,10 @@ export component MainWindow inherits Window {
     in-out property <bool> wizard_test_ok: false;
     in-out property <string> wizard_test_msg: "";
     in-out property <string> wizard_ssh_key: "";
-    in-out property <string> display_mode: "borderless";
+    in-out property <string> display_mode: "fullscreen";
     in-out property <string> window_resolution: "auto";
+    // True borderless fullscreen: no title bar and no taskbar.
+    in-out property <bool> fullscreen_active: false;
 
     in-out property <string> clock_text: "--:--";
     in-out property <string> live_subtitle: "Local PC & Agents";
@@ -235,6 +237,8 @@ export component MainWindow inherits Window {
     callback toggle_startup();
     callback toggle_pin_awake();
     callback snap_top_monitor();
+    callback toggle_fullscreen();
+    callback quit_app();
 
     callback reload_assets();
     callback set_chat_history_query(string);
@@ -341,12 +345,19 @@ export component MainWindow inherits Window {
 
     background: root.bg_primary;
 
-    // Global keyboard shortcuts. Escape skips the splash and closes the top-most overlay.
+    // Global keyboard shortcuts. F11 or Alt+Enter toggles borderless
+    // fullscreen, Escape skips the splash and closes the top-most overlay.
+    // The scope encloses every layer below, so the shortcuts also work while
+    // a text field has focus: key events only travel up the focused item's own
+    // ancestor chain.
     shortcuts := FocusScope {
         width: 100%;
         height: 100%;
         capture-key-pressed(event) => {
-            if (event.text == Key.Escape) {
+            if ((event.text == Key.F11 || (event.text == Key.Return && event.modifiers.alt)) && !event.repeat) {
+                root.toggle_fullscreen();
+                EventResult.accept
+            } else if (event.text == Key.Escape) {
                 if (root.splash_active) {
                     root.skip_splash();
                     EventResult.accept
@@ -378,12 +389,10 @@ export component MainWindow inherits Window {
                 EventResult.reject
             }
         }
-    }
 
-    // Full-window Timer backdrop. It sits above the keyboard focus scope (so
-    // the Timer controls receive pointer input first) and below the app header
-    // (so the artwork reaches every edge and the floating header stays on top).
-    // The 70px inset is the 12px window padding plus the 58px header height.
+    // Full-window Timer backdrop. It fills the window below the floating app
+    // header, so the artwork reaches every edge. The 70px inset is the 12px
+    // window padding plus the 58px header height.
     if root.active_view == 5 : StudyView {
         x: 0px; y: 0px; width: root.width; height: root.height;
         top_inset: 12px + 58px;
@@ -415,9 +424,12 @@ export component MainWindow inherits Window {
         TopBar {
             is_night: root.is_night; sidebar_open: root.sidebar_open; server_live: root.server_live;
             active_view: root.active_view; live_subtitle: root.live_subtitle;
+            is_fullscreen: root.fullscreen_active;
             toggle_sidebar => { root.sidebar_open = !root.sidebar_open; }
             select_view(v) => { root.active_view = v; root.sidebar_open = false; }
             toggle_theme => { root.toggle_theme(); }
+            toggle_fullscreen => { root.toggle_fullscreen(); }
+            quit_app => { root.quit_app(); }
         }
 
         if root.active_view == 0 : VerticalLayout {
@@ -619,6 +631,7 @@ export component MainWindow inherits Window {
             open_create_agent => { root.onboarding_key = root.ai_groq_key; root.onboarding_error = ""; root.onboarding_open = true; }
             replay_splash => { root.replay_splash(); }
             set_display_settings(m, r) => { root.set_display_settings(m, r); }
+            exit_to_desktop => { root.quit_app(); }
         }
 
         if root.active_view == 6 : CalendarView {
@@ -780,6 +793,8 @@ export component MainWindow inherits Window {
         glow_spread: root.splash_glow_spread;
         leaf_progress: root.splash_leaf_progress;
         skip_splash => { root.skip_splash(); }
+    }
+    // End of the shortcut scope that wraps every window layer.
     }
 }
 

@@ -1,13 +1,18 @@
-﻿export component TopBar inherits Rectangle {
+﻿import { MiffyIcon, Icons } from "icons.slint";
+
+export component TopBar inherits Rectangle {
     in property <bool> is_night: false;
     in property <bool> sidebar_open: false;
     in property <bool> server_live: false;
+    in property <bool> is_fullscreen: false;
     in property <int> active_view: 0;
     in property <string> live_subtitle: "Local PC & Agents";
 
     callback toggle_sidebar();
     callback select_view(int);
     callback toggle_theme();
+    callback toggle_fullscreen();
+    callback quit_app();
 
     property <color> bg_bar: root.is_night ? #1A2234 : #FBF7F0;
     property <color> pill_active: root.is_night ? #2A3550 : #EAE0CF;
@@ -83,6 +88,26 @@
                 Rectangle { x: 13px; y: 10px; width: 10px; height: 10px; border-radius: 5px; background: root.is_night ? #64748B : #E59B38; }
                 Rectangle { x: 45px; y: 10px; width: 10px; height: 10px; border-radius: 5px; background: root.is_night ? #F3D58D : #9E9183; }
                 Rectangle { x: 49px; y: 8px; width: 8px; height: 8px; border-radius: 4px; background: root.is_night ? #2B3958 : #EFE7D8; }
+            }
+
+            // Borderless fullscreen hides the Windows title bar, so the header
+            // carries its own Windowed toggle and Close button.
+            if root.is_fullscreen : Rectangle { width: 4px; background: transparent; }
+            if root.is_fullscreen : Rectangle {
+                width: 100px; height: 30px; y: (parent.height - self.height) / 2; border-radius: 15px;
+                background: fullscreen_touch.has-hover ? root.pill_active : transparent;
+                border-width: 1px; border-color: root.border_tint;
+                fullscreen_touch := TouchArea { mouse-cursor: pointer; clicked => { root.toggle_fullscreen(); } }
+                Text {
+                    text: "Windowed · F11"; font-size: 10.5px; font-weight: 700;
+                    color: root.text_main; horizontal-alignment: center; vertical-alignment: center;
+                }
+            }
+            if root.is_fullscreen : Rectangle {
+                width: 30px; height: 30px; y: (parent.height - self.height) / 2; border-radius: 15px;
+                background: close_touch.has-hover ? (root.is_night ? #3A2430 : #E7BCA9) : transparent;
+                close_touch := TouchArea { mouse-cursor: pointer; clicked => { root.quit_app(); } }
+                MiffyIcon { x: 8px; y: 8px; size: 14px; path_data: Icons.close; icon_color: root.text_main; }
             }
         }
     }

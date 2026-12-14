@@ -127,7 +127,8 @@ pub struct WindowConfig {
     pub start_at_login: bool,
     pub display_mode: String, // "borderless", "fullscreen", "windowed"
     pub resolution: String,   // "auto", "1280x720", "1440x900", "1600x900", "1920x1080"
-    // Windowed Fullscreen starts maximized. A saved Windowed mode still wins.
+    // Windowed Fullscreen starts maximized. A saved Windowed or Fullscreen
+    // mode still wins.
     pub start_maximized: bool,
 }
 
@@ -136,7 +137,9 @@ impl Default for WindowConfig {
         Self {
             monitor_preference: "top".to_string(),
             start_at_login: false,
-            display_mode: "borderless".to_string(),
+            // New users start in true borderless fullscreen: no title bar and
+            // no taskbar. A saved mode from an older config is kept.
+            display_mode: "fullscreen".to_string(),
             resolution: "auto".to_string(),
             start_maximized: true,
         }
@@ -329,17 +332,26 @@ mod tests {
     }
 
     #[test]
-    fn test_fresh_install_starts_maximized() {
+    fn test_fresh_install_starts_borderless_fullscreen() {
         let window = WindowConfig::default();
-        assert_eq!(window.display_mode, "borderless");
+        assert_eq!(window.display_mode, "fullscreen");
+        assert!(!window.start_at_login);
+    }
+
+    #[test]
+    fn test_saved_windowed_mode_is_kept_on_load() {
+        let old = "monitor_preference = \"top\"\nstart_at_login = false\ndisplay_mode = \"windowed\"\nresolution = \"1280x720\"\n";
+        let window: WindowConfig = toml::from_str(old).expect("old window config");
+        assert_eq!(window.display_mode, "windowed");
+        assert_eq!(window.resolution, "1280x720");
         assert!(window.start_maximized);
     }
 
     #[test]
-    fn test_existing_config_without_maximized_field_still_maximizes() {
-        let old = "monitor_preference = \"top\"\nstart_at_login = false\ndisplay_mode = \"borderless\"\nresolution = \"auto\"\n";
+    fn test_old_config_without_display_mode_gets_fullscreen() {
+        let old = "monitor_preference = \"top\"\nstart_at_login = false\n";
         let window: WindowConfig = toml::from_str(old).expect("old window config");
-        assert!(window.start_maximized);
+        assert_eq!(window.display_mode, "fullscreen");
     }
 
     #[test]
