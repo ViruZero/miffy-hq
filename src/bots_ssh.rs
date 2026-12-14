@@ -51,19 +51,6 @@ impl Default for VpsSnapshot {
     }
 }
 
-impl VpsSnapshot {
-    pub fn format_overview(&self) -> String {
-        format!(
-            "Oracle VPS Overview ({}):\n- TrackerPro: [{}] {}\n- Kalshi v2: [{}] {}",
-            self.connection_note,
-            self.trackerpro.status,
-            self.trackerpro.last_run,
-            self.kalshi.status,
-            self.kalshi.last_run
-        )
-    }
-}
-
 #[derive(Serialize)]
 struct ProbeParams<'a> {
     trackerpro_service: &'a str,

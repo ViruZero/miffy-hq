@@ -1,0 +1,152 @@
+import { ChatHistoryItem } from "types.slint";
+
+export component ChatHistoryView inherits Rectangle {
+    in property <bool> is_night: false;
+    in-out property <string> query: "";
+    in property <[ChatHistoryItem]> items: [];
+
+    callback set_query(string);
+    callback open_conversation(string);
+    callback delete_conversation(string);
+
+    property <color> bg_panel: root.is_night ? #1A2234 : #F4ECDF;
+    property <color> bg_card: root.is_night ? #121826 : #FBF7F0;
+    property <color> bg_pill: root.is_night ? #24304B : #E9DEC9;
+    property <color> border_tint: root.is_night ? #2C3852 : #D8C9B4;
+    property <color> text_main: root.is_night ? #F1F5F9 : #2F261F;
+    property <color> text_sub: root.is_night ? #94A3B8 : #6E6053;
+    property <color> accent: root.is_night ? #E89B4C : #7FA384;
+
+    border-radius: 12px;
+    background: root.bg_panel;
+    border-width: 1px;
+    border-color: root.border_tint;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            alignment: space-between;
+            spacing: 12px;
+
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: "Chat History"; font-size: 15px; font-weight: 700; color: root.text_main; }
+                Text { text: "Your past conversations, saved only on this PC"; font-size: 11px; color: root.text_sub; }
+            }
+
+            Rectangle {
+                width: 260px; height: 34px; border-radius: 17px;
+                background: root.bg_card; border-width: 1px; border-color: root.border_tint;
+                if root.query == "" : Text {
+                    x: 13px; height: parent.height; vertical-alignment: center;
+                    text: "Search past chats..."; font-size: 11px; color: root.text_sub;
+                }
+                TextInput {
+                    x: 13px; width: parent.width - 26px; height: parent.height;
+                    vertical-alignment: center; font-size: 12px; color: root.text_main;
+                    text <=> root.query;
+                    edited => { root.set_query(root.query); }
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1; border-radius: 10px;
+            background: root.bg_card; border-width: 1px; border-color: root.border_tint; clip: true;
+
+            if root.items.length == 0 : VerticalLayout {
+                alignment: center; spacing: 6px; padding: 24px;
+                Text {
+                    text: root.query == "" ? "No conversations yet" : "No chats match your search";
+                    font-size: 16px; font-weight: 700; color: root.text_main;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: root.query == "" ? "Say hello to one of your agents and the chat will show up here." : "Try another name, title, or message.";
+                    font-size: 12px; color: root.text_sub;
+                    horizontal-alignment: center; wrap: word-wrap;
+                }
+            }
+
+            if root.items.length > 0 : Flickable {
+                content-height: history_col.preferred-height + 16px;
+                history_col := VerticalLayout {
+                    width: parent.width; padding: 10px; spacing: 8px;
+                    for item in root.items : Rectangle {
+                        height: 66px; border-radius: 9px;
+                        background: root.is_night ? #192236 : #F6EFE3;
+                        border-width: 1px; border-color: root.is_night ? #26334D : #E6D8C4;
+
+                        TouchArea {
+                            enabled: item.is_available;
+                            mouse-cursor: pointer;
+                            clicked => { root.open_conversation(item.bot_id); }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 12px; padding-right: 10px;
+                            spacing: 12px; alignment: space-between;
+
+                            Rectangle {
+                                width: 40px; height: 40px; border-radius: 12px;
+                                background: item.is_available ? root.accent : root.bg_pill;
+                                Text {
+                                    text: "AI"; font-size: 11px; font-weight: 700; color: item.is_available ? #24352A : root.text_sub;
+                                    horizontal-alignment: center; vertical-alignment: center;
+                                }
+                            }
+
+                            VerticalLayout {
+                                horizontal-stretch: 1; spacing: 3px; alignment: center;
+                                HorizontalLayout {
+                                    spacing: 8px; alignment: start;
+                                    Text {
+                                        horizontal-stretch: 1; text: item.title;
+                                        font-size: 13px; font-weight: 700; color: root.text_main;
+                                        overflow: elide;
+                                    }
+                                    Rectangle {
+                                        height: 18px; border-radius: 9px; background: root.bg_pill;
+                                        HorizontalLayout {
+                                            padding-left: 7px; padding-right: 7px;
+                                            Text {
+                                                text: item.bot_name; font-size: 9px; font-weight: 700;
+                                                color: root.text_sub; vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+                                }
+                                Text { text: item.preview; font-size: 11px; color: root.text_sub; overflow: elide; }
+                            }
+
+                            VerticalLayout {
+                                alignment: center; spacing: 3px;
+                                Text {
+                                    text: item.updated_label; font-size: 10px; color: root.text_sub;
+                                    horizontal-alignment: right;
+                                }
+                                Text {
+                                    text: item.message_count == 1 ? "1 message" : item.message_count + " messages";
+                                    font-size: 10px; font-weight: 700; color: root.text_sub;
+                                    horizontal-alignment: right;
+                                }
+                            }
+
+                            Rectangle {
+                                width: 58px; height: 30px; border-radius: 8px;
+                                background: transparent; border-width: 1px; border-color: #D95B5B66;
+                                TouchArea { mouse-cursor: pointer; clicked => { root.delete_conversation(item.bot_id); } }
+                                Text {
+                                    text: "Delete"; font-size: 10px; font-weight: 700; color: #C24E4E;
+                                    horizontal-alignment: center; vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

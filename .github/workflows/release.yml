@@ -55,6 +55,15 @@ jobs:
             throw "assets/splash_intro.mp4 is missing from the checkout. Commit the file before releasing, or the splash audio will be missing."
           }
 
+      - name: Require crisp study loop frames
+        shell: pwsh
+        run: |
+          $frames = @(Get-ChildItem "assets\study_frames\frame_*.jpg" -ErrorAction SilentlyContinue)
+          if ($frames.Count -lt 2) {
+            throw "assets/study_frames is empty. Run python scripts/import_study_video.py and commit the frames before releasing."
+          }
+          "Study frames: $($frames.Count)"
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
@@ -119,6 +128,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           Get-ChildItem "dist\Miffy-HQ-Setup-*.exe" | Select-Object Name, Length
+
+      - name: Verify updater asset names
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $setup = "dist\Miffy-HQ-Setup-v$version.exe"
+          if (-not (Test-Path $setup)) {
+            throw "$setup was not produced. The in-app updater looks for this exact name."
+          }
+          foreach ($file in @("dist\miffy-hq.exe", "dist\miffy-hq-assets.zip")) {
+            if (-not (Test-Path $file)) {
+              throw "$file is missing. Keep miffy-hq.exe attached so v0.1.0 installs can reach the updater bridge."
+            }
+          }
+          Get-Item $setup, "dist\miffy-hq.exe", "dist\miffy-hq-assets.zip" | Select-Object Name, Length
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4

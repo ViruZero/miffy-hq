@@ -2,9 +2,9 @@
 use crate::config::{AgentConfig, AppConfig, MAX_AGENTS};
 use crate::connections::CustomSshStatus;
 use crate::diorama::{self, DioramaEngine};
-use crate::hermes_manager::DisplayChatMsg;
+use crate::hermes_manager::{DisplayChatMsg, HermesManager};
 use crate::sprites::SpriteLibrary;
-use crate::{AgentCardItem, BotItem, ChatMsg, LogEntry, MainWindow, PackRow};
+use crate::{AgentCardItem, BotItem, ChatHistoryItem, ChatMsg, MainWindow, PackRow};
 use slint::{Color, Image, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -16,7 +16,6 @@ thread_local! {
         RefCell::new(SpriteLibrary::new(PathBuf::from("assets")));
     static UI_DIORAMA: RefCell<DioramaEngine> =
         RefCell::new(DioramaEngine::new(5));
-    static UI_LOG_FILTER: RefCell<String> = RefCell::new("All".to_string());
 }
 
 #[derive(Clone)]
@@ -43,7 +42,6 @@ impl Default for SharedBotUiState {
 pub fn clear_sprite_cache() { UI_SPRITES.with(|c| c.borrow_mut().clear_cache()); }
 pub fn list_packs() -> Vec<String> { UI_SPRITES.with(|c| c.borrow().list_packs()) }
 pub fn list_user_avatars() -> Vec<String> { UI_SPRITES.with(|c| c.borrow().list_user_avatars()) }
-pub fn set_log_filter(filter: &str) { UI_LOG_FILTER.with(|c| *c.borrow_mut() = filter.to_string()); }
 pub fn trigger_bot_greet(idx: usize) { UI_DIORAMA.with(|d| d.borrow_mut().trigger_greet(idx)); }
 
 pub fn get_pack_avatar_img(pack: &str, shirt_hsv: Option<(f32, f32, f32)>) -> Option<Image> {
@@ -187,18 +185,14 @@ pub fn apply_bots_to_ui(ui: &MainWindow, state: &SharedBotUiState, cfg: &AppConf
     ui.set_bottom_bots(ModelRc::from(Rc::new(VecModel::from(bottom_items))));
 }
 
-pub fn apply_agents_and_logs(ui: &MainWindow, state: &SharedBotUiState, cfg: &AppConfig) {
+pub fn apply_agents_to_ui(ui: &MainWindow, state: &SharedBotUiState, cfg: &AppConfig) {
     let any_custom_ok = state.custom_ssh.values().any(|s| s.status == "ACTIVE");
-    let connected = state.vps.connection_note.contains("connected") || any_custom_ok;
-    ui.set_vps_live(connected);
-    let subtitle = if connected {
-        "Oracle-VPS & Localhost"
-    } else if state.vps.connection_note.contains("set [vps]") && state.custom_ssh.is_empty() {
-        "Localhost"
+    ui.set_server_live(any_custom_ok);
+    ui.set_live_subtitle(SharedString::from(if any_custom_ok {
+        "Local PC + SSH server"
     } else {
-        "Oracle-VPS (retrying) & Localhost"
-    };
-    ui.set_live_subtitle(SharedString::from(subtitle));
+        "Local PC & Agents"
+    }));
 
     let hsv = Some(cfg.visuals.shirt_hsv());
     let cards: Vec<AgentCardItem> = UI_SPRITES.with(|cell| {
@@ -260,47 +254,6 @@ pub fn apply_agents_and_logs(ui: &MainWindow, state: &SharedBotUiState, cfg: &Ap
     });
     ui.set_agent_cards(ModelRc::from(Rc::new(VecModel::from(cards))));
 
-    let filter = UI_LOG_FILTER.with(|c| c.borrow().clone());
-    let mut entries = Vec::new();
-    let push_ctx = |src: &str, raw: &str, out: &mut Vec<LogEntry>| {
-        for line in raw.lines() {
-            let clean = line.trim().trim_start_matches('-').trim();
-            if clean.is_empty() || clean.starts_with("LIVE ") || clean.ends_with(':') { continue; }
-            let low = clean.to_lowercase();
-            let level = if ["error", "alert", "fail", "429", "410", "unreachable", "traceback", "exception"]
-                .iter().any(|k| low.contains(k))
-            { "ERROR" } else if low.contains("status: active") || low.contains(": active") { "OK" } else { "INFO" };
-            out.push(LogEntry { source: src.into(), level: level.into(), message: clean.into() });
-        }
-    };
-    push_ctx("TrackerPro", &state.vps.trackerpro.context_summary, &mut entries);
-    push_ctx("Kalshi v2", &state.vps.kalshi.context_summary, &mut entries);
-    for ag in &cfg.agents {
-        if ag.kind == "ssh_server" {
-            if let Some(st) = state.custom_ssh.get(&ag.id) {
-                push_ctx(&ag.name, &st.summary, &mut entries);
-            }
-        }
-    }
-    entries.push(LogEntry {
-        source: "Hermes".into(),
-        level: if state.hermes_status == "ACTIVE" { "OK".into() } else { "INFO".into() },
-        message: format!("Gateway status: {} ({} | {})", state.hermes_status, state.hermes_last, state.hermes_next).into(),
-    });
-    entries.push(LogEntry {
-        source: "System".into(),
-        level: if connected { "OK".into() } else { "INFO".into() },
-        message: state.vps.connection_note.clone().into(),
-    });
-
-    let filtered: Vec<LogEntry> = if filter == "All" {
-        entries
-    } else if filter == "System" {
-        entries.into_iter().filter(|e| e.source.as_str() == "System" || !matches!(e.source.as_str(), "TrackerPro" | "Kalshi v2" | "Hermes")).collect()
-    } else {
-        entries.into_iter().filter(|e| e.source.as_str() == filter).collect()
-    };
-    ui.set_log_entries(ModelRc::from(Rc::new(VecModel::from(filtered))));
 }
 
 pub fn build_pack_rows(cfg: &AppConfig) -> ModelRc<PackRow> {
@@ -322,17 +275,48 @@ pub fn agent_meta_by_index(cfg: &AppConfig, idx: i32) -> (String, String, String
     let ag = cfg.agents.get(idx.max(0) as usize).or_else(|| cfg.agents.first());
     if let Some(a) = ag {
         let hint = match a.kind.as_str() {
-            "trackerpro" => "Live TrackerPro DB rows & journalctl logs attached",
-            "kalshi" => "Live Kalshi v2 journal rows & trader.log attached",
+            "trackerpro" | "kalshi" => "Live server telemetry attached",
             "ssh_server" => "Live SSH service status & recent logs attached",
             "openclaw" => "Connected via OpenClaw Gateway + workspace tools",
             "builtin" => "Built-in AI • Can add Tasks, Exams, Events & Timer",
-            _ => "Live PC & VPS overview attached",
+            _ => "Live PC overview attached",
         };
         (a.id.clone(), a.name.clone(), a.room.clone(), hint.to_string(), a.kind.clone())
     } else {
-        ("developer".into(), "Developer".into(), "Coding Lab".into(), "Live PC & VPS overview attached".into(), "builtin".into())
+        ("developer".into(), "Developer".into(), "Coding Lab".into(), "Live PC overview attached".into(), "builtin".into())
     }
+}
+
+pub fn apply_chat_history_to_ui(ui: &MainWindow, hermes: &HermesManager, cfg: &AppConfig) {
+    let needle = ui.get_chat_history_query().trim().to_lowercase();
+    let items: Vec<ChatHistoryItem> = hermes
+        .list_conversations()
+        .into_iter()
+        .filter_map(|c| {
+            let found = cfg.agents.iter().enumerate().find(|(_, a)| a.id == c.bot_id);
+            let (bot_idx, bot_name) = match found {
+                Some((i, a)) => (i as i32, a.name.clone()),
+                None => (-1, "Removed agent".to_string()),
+            };
+            let title = if c.title.trim().is_empty() { bot_name.clone() } else { c.title };
+            if !needle.is_empty() {
+                let haystack = format!("{} {} {} {}", bot_name, title, c.preview, c.bot_id).to_lowercase();
+                if !haystack.contains(&needle) {
+                    return None;
+                }
+            }
+            Some(ChatHistoryItem {
+                bot_id: c.bot_id.into(),
+                bot_name: bot_name.into(),
+                title: title.into(),
+                preview: c.preview.into(),
+                updated_label: c.updated_label.into(),
+                message_count: c.message_count,
+                is_available: bot_idx >= 0,
+            })
+        })
+        .collect();
+    ui.set_chat_history(ModelRc::from(Rc::new(VecModel::from(items))));
 }
 
 pub fn split_thought(raw: &str) -> (String, String) {

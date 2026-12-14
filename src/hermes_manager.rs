@@ -26,6 +26,18 @@ pub struct DisplayChatMsg {
     pub is_user: bool,
 }
 
+/// One saved local conversation, derived from the `chat_messages` table.
+/// Miffy HQ keeps one transcript per agent, so the rows map one-to-one to
+/// agents that the user has actually talked to.
+#[derive(Debug, Clone)]
+pub struct ChatConversation {
+    pub bot_id: String,
+    pub title: String,
+    pub preview: String,
+    pub updated_label: String,
+    pub message_count: i32,
+}
+
 #[derive(Debug, Clone)]
 struct ApiMsg {
     role: String,
@@ -107,21 +119,26 @@ impl HermesManager {
                 .insert(bot_id.to_string(), stored.clone());
             return stored;
         }
-        let hint = match bot_id {
-            "trackerpro" => "Live TrackerPro SQLite rows and journalctl logs are automatically attached when you message here.",
-            "kalshi" => "Live Kalshi v2 journal rows and trader.log lines are automatically attached when you message here.",
-            _ => "Live PC telemetry and Oracle VPS status are automatically attached when you message here.",
-        };
         vec![DisplayChatMsg {
             sender: bot_name.to_string(),
             text: format!(
-                "Send a message to wake Hermes and chat with {}. {} Hermes auto-sleeps after {} minutes idle.",
-                bot_name,
-                hint,
-                self.inner.lock().unwrap().idle_sleep_secs / 60
+                "Send a message to chat with {}. This conversation is saved locally on your PC.",
+                bot_name
             ),
             is_user: false,
         }]
+    }
+
+    pub fn list_conversations(&self) -> Vec<ChatConversation> {
+        list_chat_conversations(&self.db_path)
+    }
+
+    /// Remove a saved transcript from disk and from the live model context.
+    pub fn delete_conversation(&self, bot_id: &str) {
+        delete_chat_conversation(&self.db_path, bot_id);
+        let mut g = self.inner.lock().unwrap();
+        g.display_histories.remove(bot_id);
+        g.api_histories.remove(bot_id);
     }
 
     pub fn push_user_message(&self, bot_id: &str, text: &str) {
@@ -573,6 +590,68 @@ fn init_chat_table(db_path: &Path) {
     );
 }
 
+fn list_chat_conversations(db_path: &Path) -> Vec<ChatConversation> {
+    let Ok(conn) = Connection::open(db_path) else { return Vec::new(); };
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT c.bot_id,
+                (SELECT u.text FROM chat_messages u WHERE u.bot_id = c.bot_id AND u.is_user = 1 ORDER BY u.id ASC LIMIT 1),
+                (SELECT l.text FROM chat_messages l WHERE l.bot_id = c.bot_id ORDER BY l.id DESC LIMIT 1),
+                (SELECT t.created_at FROM chat_messages t WHERE t.bot_id = c.bot_id ORDER BY t.id DESC LIMIT 1),
+                COUNT(*)
+         FROM chat_messages c
+         GROUP BY c.bot_id
+         ORDER BY MAX(c.id) DESC",
+    ) else {
+        return Vec::new();
+    };
+    let Ok(rows) = stmt.query_map([], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, Option<String>>(1)?,
+            r.get::<_, Option<String>>(2)?,
+            r.get::<_, Option<String>>(3)?,
+            r.get::<_, i64>(4)?,
+        ))
+    }) else {
+        return Vec::new();
+    };
+
+    let mut out = Vec::new();
+    for (bot_id, first_user, last_text, updated_at, count) in rows.flatten() {
+        let title = first_user.as_deref().map(|s| clean_snippet(s, 64)).unwrap_or_default();
+        let preview = last_text.as_deref().map(|s| clean_snippet(s, 110)).unwrap_or_default();
+        out.push(ChatConversation {
+            bot_id,
+            title,
+            preview,
+            updated_label: updated_at.as_deref().map(format_chat_time).unwrap_or_default(),
+            message_count: count.clamp(0, i32::MAX as i64) as i32,
+        });
+    }
+    out
+}
+
+fn delete_chat_conversation(db_path: &Path, bot_id: &str) {
+    let Ok(conn) = Connection::open(db_path) else { return; };
+    let _ = conn.execute("DELETE FROM chat_messages WHERE bot_id = ?1", params![bot_id]);
+}
+
+fn clean_snippet(raw: &str, max_chars: usize) -> String {
+    let one_line = raw.split_whitespace().collect::<Vec<_>>().join(" ");
+    if one_line.chars().count() <= max_chars {
+        return one_line;
+    }
+    let mut out: String = one_line.chars().take(max_chars.saturating_sub(1)).collect();
+    out.push('…');
+    out
+}
+
+fn format_chat_time(raw: &str) -> String {
+    chrono::DateTime::parse_from_rfc3339(raw)
+        .map(|dt| dt.with_timezone(&chrono::Local).format("%b %d, %Y · %I:%M %p").to_string())
+        .unwrap_or_else(|_| raw.to_string())
+}
+
 fn load_chat_history(db_path: &Path, bot_id: &str, limit: usize) -> Vec<DisplayChatMsg> {
     let Ok(conn) = Connection::open(db_path) else { return Vec::new(); };
     let Ok(mut stmt) = conn.prepare(
@@ -628,6 +707,40 @@ mod tests {
         let prompt = build_system_prompt("trackerpro", Some("Status: ALERT | Local PC unreachable"));
         assert!(prompt.contains("TrackerPro"));
         assert!(prompt.contains("Local PC unreachable"));
+    }
+
+    #[test]
+    fn test_chat_conversations_list_and_delete() {
+        use std::time::{SystemTime, UNIX_EPOCH};
+        let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+        let path = std::env::temp_dir().join(format!("miffy_chat_test_{}_{}.db", std::process::id(), stamp));
+        init_chat_table(&path);
+        {
+            let conn = Connection::open(&path).unwrap();
+            let insert = |bot: &str, sender: &str, text: &str, is_user: bool, at: &str| {
+                conn.execute(
+                    "INSERT INTO chat_messages (bot_id, sender, text, is_user, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![bot, sender, text, if is_user { 1 } else { 0 }, at],
+                )
+                .unwrap();
+            };
+            insert("planner", "You", "Plan my study week", true, "2026-12-01T09:00:00+00:00");
+            insert("planner", "Miffy Planner", "Here is your plan.", false, "2026-12-01T09:01:00+00:00");
+            insert("coder", "You", "Fix the build", true, "2026-12-02T10:00:00+00:00");
+        }
+
+        let all = list_chat_conversations(&path);
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0].bot_id, "coder");
+        assert_eq!(all[0].message_count, 1);
+        assert_eq!(all[1].title, "Plan my study week");
+        assert_eq!(all[1].preview, "Here is your plan.");
+
+        delete_chat_conversation(&path, "planner");
+        let left = list_chat_conversations(&path);
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].bot_id, "coder");
+        let _ = std::fs::remove_file(&path);
     }
 }
 

@@ -1,5 +1,5 @@
 ﻿use crate::app_state::{
-    apply_agents_and_logs, apply_bots_to_ui, apply_profile_to_ui, apply_selected_bot_avatar,
+    apply_agents_to_ui, apply_bots_to_ui, apply_profile_to_ui, apply_selected_bot_avatar,
     build_pack_rows, clear_sprite_cache, get_pack_avatar_img, get_pack_preview_room_img,
     get_user_avatar_exact_img, list_packs, list_user_avatars, SharedBotUiState,
 };
@@ -149,7 +149,7 @@ pub fn wire_callbacks(
             if let Some(u) = w.upgrade() {
                 let st = b.lock().unwrap().clone();
                 apply_bots_to_ui(&u, &st, &snap_cfg);
-                apply_agents_and_logs(&u, &st, &snap_cfg);
+                apply_agents_to_ui(&u, &st, &snap_cfg);
                 apply_selected_bot_avatar(&u, &snap_cfg, u.get_selected_bot_idx());
                 u.set_pack_rows(build_pack_rows(&snap_cfg));
                 apply_studio_to_ui(&u, &snap_cfg, sidx.get());
@@ -174,7 +174,7 @@ pub fn wire_callbacks(
             if let Some(u) = w.upgrade() {
                 let st = b.lock().unwrap().clone();
                 apply_bots_to_ui(&u, &st, &snap_cfg);
-                apply_agents_and_logs(&u, &st, &snap_cfg);
+                apply_agents_to_ui(&u, &st, &snap_cfg);
                 u.set_pack_rows(build_pack_rows(&snap_cfg));
                 apply_studio_to_ui(&u, &snap_cfg, sidx.get());
             }
@@ -202,7 +202,7 @@ pub fn wire_callbacks(
             if let Some(u) = w.upgrade() {
                 let st = b.lock().unwrap().clone();
                 apply_bots_to_ui(&u, &st, &snap_cfg);
-                apply_agents_and_logs(&u, &st, &snap_cfg);
+                apply_agents_to_ui(&u, &st, &snap_cfg);
                 u.set_pack_rows(build_pack_rows(&snap_cfg));
                 apply_studio_to_ui(&u, &snap_cfg, new_idx);
             }
@@ -226,7 +226,7 @@ pub fn wire_callbacks(
                 let st = b.lock().unwrap().clone();
                 u.set_drawer_open(false);
                 apply_bots_to_ui(&u, &st, &snap_cfg);
-                apply_agents_and_logs(&u, &st, &snap_cfg);
+                apply_agents_to_ui(&u, &st, &snap_cfg);
                 u.set_pack_rows(build_pack_rows(&snap_cfg));
                 apply_studio_to_ui(&u, &snap_cfg, clamped);
             }
@@ -248,7 +248,7 @@ pub fn wire_callbacks(
             if let Some(u) = w.upgrade() {
                 let st = b.lock().unwrap().clone();
                 apply_bots_to_ui(&u, &st, &snap_cfg);
-                apply_agents_and_logs(&u, &st, &snap_cfg);
+                apply_agents_to_ui(&u, &st, &snap_cfg);
                 apply_selected_bot_avatar(&u, &snap_cfg, u.get_selected_bot_idx());
                 apply_studio_to_ui(&u, &snap_cfg, sidx.get());
             }
@@ -269,7 +269,7 @@ pub fn wire_callbacks(
             if let Some(u) = w.upgrade() {
                 let st = b.lock().unwrap().clone();
                 apply_bots_to_ui(&u, &st, &snap_cfg);
-                apply_agents_and_logs(&u, &st, &snap_cfg);
+                apply_agents_to_ui(&u, &st, &snap_cfg);
                 apply_selected_bot_avatar(&u, &snap_cfg, u.get_selected_bot_idx());
                 apply_studio_to_ui(&u, &snap_cfg, sidx.get());
             }

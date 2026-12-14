@@ -372,7 +372,7 @@ fn init_sticky_tables(db_path: &Path) -> rusqlite::Result<()> {
             ("Miffy HQ Hub", "Mission Control UI", 1, "Multi-provider Sync", 1, "Phase 2 Diorama", 0, 460.0, 220.0, 0),
             ("Design & Rooms", "Layered quilt mask", 0, "Desk depth occlusion", 0, "Proportional sprites", 0, 140.0, 90.0, 1),
             ("Planner Suite", "Calendar + Canvas", 1, "Exam Dates Radar", 1, "Sticky Roadmap", 1, 790.0, 90.0, 2),
-            ("Bot Pipeline", "TrackerPro alerts", 1, "Kalshi v2 journal", 1, "Hermes auto-wake", 1, 790.0, 340.0, 4),
+            ("Study & Focus", "Pomodoro timer", 1, "Focus audio", 1, "Study streaks", 1, 790.0, 340.0, 4),
         ];
         let mut ids = Vec::new();
         for (t, i1, d1, i2, d2, i3, d3, x, y, c) in seed {

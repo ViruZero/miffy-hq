@@ -25,11 +25,10 @@ export component SettingsView inherits Rectangle {
     in property <bool> is_night: false;
     in-out property <int> active_tab: 0; // 0=Miffy Studio, 1=Profile, 2=Connections, 3=System
 
-    in property <bool> auto_theme: true;
+    in property <bool> auto_theme: false;
     in property <bool> start_at_login: false;
     in property <bool> pin_awake: false;
     in property <string> monitor_info: "";
-    in property <string> vps_status: "";
     in property <string> assets_status: "";
 
     // Miffy Studio state
@@ -72,8 +71,6 @@ export component SettingsView inherits Rectangle {
     in-out property <string> ai_ollama_url: "http://127.0.0.1:11434/v1";
     in-out property <string> ai_ollama_model: "llama3.2";
     in property <string> ai_status: "";
-    in-out property <string> vps_ssh_host: "";
-    in-out property <string> vps_ssh_key: "";
     in-out property <string> display_mode: "borderless";
     in-out property <string> window_resolution: "auto";
 
@@ -81,7 +78,6 @@ export component SettingsView inherits Rectangle {
     callback toggle_startup();
     callback toggle_pin_awake();
     callback snap_top_monitor();
-    callback poll_vps_now();
     callback reload_assets();
     callback studio_select_agent(int);
     callback studio_set_pack(string);
@@ -94,7 +90,6 @@ export component SettingsView inherits Rectangle {
     callback select_user_avatar(string);
     callback import_user_avatar();
     callback save_ai_config(string, string, string, string, string);
-    callback save_vps_config(string, string);
     callback open_wizard();
     callback open_create_agent();
     callback replay_splash();
@@ -125,7 +120,7 @@ export component SettingsView inherits Rectangle {
                 for tab in [
                     { id: 0, title: "Miffy Studio", sub: "Characters & colors" },
                     { id: 1, title: "Profile",      sub: "Name & user avatar" },
-                    { id: 2, title: "Connections",  sub: "Groq, Ollama & VPS" },
+                    { id: 2, title: "Connections",  sub: "Groq, Ollama & agents" },
                     { id: 3, title: "System",       sub: "Window, theme & art" },
                 ] : Rectangle {
                     height: 48px; border-radius: 9px;
@@ -357,7 +352,7 @@ export component SettingsView inherits Rectangle {
                 }
             }
 
-            // TAB 2: CONNECTIONS (BUILT-IN AI, HERMES & ORACLE VPS)
+            // TAB 2: CONNECTIONS (BUILT-IN AI, HERMES & AGENTS)
             if root.active_tab == 2 : Flickable {
                 content-height: conn_col.preferred-height + 24px;
                 conn_col := VerticalLayout {
@@ -476,49 +471,6 @@ export component SettingsView inherits Rectangle {
                         }
                     }
 
-                    Rectangle {
-                        border-radius: 10px; background: root.bg_panel; border-width: 1px; border-color: root.border_col;
-                        VerticalLayout {
-                            padding: 14px; spacing: 10px;
-                            HorizontalLayout {
-                                alignment: space-between;
-                                VerticalLayout {
-                                    spacing: 2px;
-                                    Text { text: "Primary Oracle Cloud VPS (TrackerPro & Kalshi v2)"; font-size: 13px; font-weight: 700; color: root.text_main; }
-                                    Text { text: root.vps_status; font-size: 11px; color: root.text_sub; }
-                                }
-                                ToggleBtn {
-                                    label: "Poll VPS Now"; active: false;
-                                    bg_idle: root.bg_card; accent: root.accent; border_col: root.border_col; text_idle: root.text_main;
-                                    clicked => { root.poll_vps_now(); }
-                                }
-                            }
-                            HorizontalLayout {
-                                spacing: 8px;
-                                VerticalLayout {
-                                    horizontal-stretch: 1; spacing: 3px;
-                                    Text { text: "SSH Host (user@ip)"; font-size: 10px; font-weight: 700; color: root.text_sub; }
-                                    Rectangle {
-                                        height: 32px; border-radius: 7px; background: root.bg_card; border-width: 1px; border-color: root.border_col;
-                                        TextInput { x: 9px; width: parent.width - 18px; height: parent.height; vertical-alignment: center; font-size: 12px; color: root.text_main; text <=> root.vps_ssh_host; }
-                                    }
-                                }
-                                VerticalLayout {
-                                    horizontal-stretch: 1; spacing: 3px;
-                                    Text { text: "SSH Private Key Path"; font-size: 10px; font-weight: 700; color: root.text_sub; }
-                                    Rectangle {
-                                        height: 32px; border-radius: 7px; background: root.bg_card; border-width: 1px; border-color: root.border_col;
-                                        TextInput { x: 9px; width: parent.width - 18px; height: parent.height; vertical-alignment: center; font-size: 12px; color: root.text_main; text <=> root.vps_ssh_key; }
-                                    }
-                                }
-                                Rectangle {
-                                    width: 108px; height: 32px; y: 15px; border-radius: 8px; background: root.accent;
-                                    TouchArea { mouse-cursor: pointer; clicked => { root.save_vps_config(root.vps_ssh_host, root.vps_ssh_key); } }
-                                    Text { text: "Save & Poll"; font-size: 11px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
-                                }
-                            }
-                        }
-                    }
                 }
             }
 

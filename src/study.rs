@@ -817,10 +817,86 @@ fn load_custom_tracks(db_path: &Path) -> Vec<SoundTrack> {
     .unwrap_or_default()
 }
 
-/// Decode the looping study GIF on a worker thread and publish its frames to
-/// Slint. All 192 frames are kept and shown at the source pace (65 ms), and
-/// four blended frames close the loop with a gentle dissolve.
-pub fn load_study_gif(ui: Weak<MainWindow>, assets_dir: PathBuf) {
+/// Load the crisp study loop. `assets/study_frames/` wins; the old GIF is a
+/// fallback only for installs that do not have the extracted frames yet.
+pub fn load_study_background(ui: Weak<MainWindow>, assets_dir: PathBuf) {
+    let frames_dir = assets_dir.join("study_frames");
+    let paths = study_frame_paths(&frames_dir);
+    if paths.len() >= 2 {
+        load_study_frames(ui, paths);
+        return;
+    }
+    eprintln!(
+        "[study] No frames in {}; trying the legacy study GIF.",
+        frames_dir.display()
+    );
+    load_study_gif(ui, assets_dir);
+}
+
+fn study_frame_paths(frames_dir: &Path) -> Vec<PathBuf> {
+    let Ok(entries) = std::fs::read_dir(frames_dir) else {
+        return Vec::new();
+    };
+    let mut paths: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file())
+        .filter(|path| {
+            path.extension()
+                .and_then(|ext| ext.to_str())
+                .map(|ext| matches!(ext.to_ascii_lowercase().as_str(), "jpg" | "jpeg" | "png"))
+                .unwrap_or(false)
+        })
+        .collect();
+    paths.sort();
+    paths
+}
+
+/// Decode the JPEG frames off the UI thread and publish the RGB buffers to
+/// Slint. The frames are 1280x720, so the loop is sharp without the 256-color
+/// GIF palette banding.
+fn load_study_frames(ui: Weak<MainWindow>, paths: Vec<PathBuf>) {
+    let _ = std::thread::Builder::new()
+        .name("study-frames".to_string())
+        .spawn(move || {
+            let mut buffers = Vec::with_capacity(paths.len());
+            for path in &paths {
+                match decode_study_frame(path) {
+                    Ok(buffer) => buffers.push(buffer),
+                    Err(err) => eprintln!("[study] Skipping {}: {}", path.display(), err),
+                }
+            }
+            if buffers.len() < 2 {
+                return;
+            }
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(u) = ui.upgrade() {
+                    let images: Vec<Image> =
+                        buffers.into_iter().map(Image::from_rgb8).collect();
+                    u.set_study_loop_frames(ModelRc::from(Rc::new(VecModel::from(images))));
+                    u.set_study_loop_idx(0);
+                    u.set_study_has_loop(true);
+                }
+            });
+        });
+}
+
+fn decode_study_frame(path: &Path) -> Result<slint::SharedPixelBuffer<slint::Rgb8Pixel>, String> {
+    let decoded = image::open(path).map_err(|err| err.to_string())?.to_rgb8();
+    let (width, height) = decoded.dimensions();
+    if width == 0 || height == 0 {
+        return Err("frame has no size".to_string());
+    }
+    Ok(slint::SharedPixelBuffer::<slint::Rgb8Pixel>::clone_from_slice(
+        decoded.as_raw(),
+        width,
+        height,
+    ))
+}
+
+/// Legacy fallback: decode the old 640x360 GIF only when study_frames is
+/// missing. It is intentionally kept slow-path only.
+fn load_study_gif(ui: Weak<MainWindow>, assets_dir: PathBuf) {
     let path = assets_dir.join("study_miffy.gif");
     if !path.is_file() {
         eprintln!(
@@ -851,9 +927,9 @@ pub fn load_study_gif(ui: Weak<MainWindow>, assets_dir: PathBuf) {
                     if let Some(u) = ui.upgrade() {
                         let images: Vec<Image> =
                             buffers.into_iter().map(Image::from_rgba8).collect();
-                        u.set_study_gif_frames(ModelRc::from(Rc::new(VecModel::from(images))));
-                        u.set_study_gif_idx(0);
-                        u.set_study_has_gif(true);
+                        u.set_study_loop_frames(ModelRc::from(Rc::new(VecModel::from(images))));
+                        u.set_study_loop_idx(0);
+                        u.set_study_has_loop(true);
                     }
                 });
             }
@@ -1017,13 +1093,17 @@ mod tests {
     }
 
     #[test]
-    fn study_gif_decodes_to_animation_frames() {
-        let (width, height, frames) =
-            decode_gif(Path::new("assets/study_miffy.gif")).expect("study gif");
-        assert_eq!((width, height), (480, 270));
-        assert!(frames.len() > 10);
-        assert_eq!(frames[0].len(), 480 * 270 * 4);
-        // Crossfade frames close the loop.
-        assert!(frames.len() >= 5);
+    fn study_frames_are_hd_ordered_and_complete() {
+        let paths = study_frame_paths(Path::new("assets/study_frames"));
+        assert_eq!(
+            paths.len(),
+            99,
+            "run python scripts/import_study_video.py to regenerate the loop"
+        );
+        assert!(paths[0].ends_with("frame_0001.jpg"));
+        let first = decode_study_frame(&paths[0]).expect("first study frame");
+        let last = decode_study_frame(&paths[98]).expect("crossfade study frame");
+        assert_eq!((first.width(), first.height()), (1280, 720));
+        assert_eq!((last.width(), last.height()), (1280, 720));
     }
 }

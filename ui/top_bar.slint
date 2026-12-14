@@ -1,9 +1,9 @@
 ﻿export component TopBar inherits Rectangle {
     in property <bool> is_night: false;
     in property <bool> sidebar_open: false;
-    in property <bool> vps_live: false;
+    in property <bool> server_live: false;
     in property <int> active_view: 0;
-    in property <string> live_subtitle: "Oracle-VPS & Localhost";
+    in property <string> live_subtitle: "Local PC & Agents";
 
     callback toggle_sidebar();
     callback select_view(int);
@@ -14,7 +14,7 @@
     property <color> border_tint: root.is_night ? #2C3852 : #DFD3C0;
     property <color> text_main: root.is_night ? #F1F5F9 : #26211D;
     property <color> text_sub: root.is_night ? #94A3B8 : #7A6E63;
-    property <color> live_green: root.vps_live ? #4E8F5F : #D98A3C;
+    property <color> live_green: root.server_live ? #4E8F5F : #D98A3C;
 
     height: 58px; border-radius: 12px; background: root.bg_bar; border-width: 1px; border-color: root.border_tint;
 
@@ -39,7 +39,7 @@
                 HorizontalLayout {
                     spacing: 5px; alignment: start;
                     Rectangle { width: 7px; height: 7px; y: 4px; border-radius: 3.5px; background: root.live_green; }
-                    Text { text: root.vps_live ? "LIVE" : "LOCAL"; font-size: 10px; font-weight: 700; color: root.live_green; vertical-alignment: center; }
+                    Text { text: root.server_live ? "LIVE" : "LOCAL"; font-size: 10px; font-weight: 700; color: root.live_green; vertical-alignment: center; }
                     Text { text: "•  " + root.live_subtitle; font-size: 10px; color: root.text_sub; vertical-alignment: center; }
                 }
             }
@@ -50,7 +50,7 @@
             for tab_item in [
                 { id: 0, label: "Dashboard" },
                 { id: 1, label: "Agents" },
-                { id: 2, label: "Logs" },
+                { id: 2, label: "Chat History" },
                 { id: 3, label: "Task Manager" },
                 { id: 4, label: "Settings" },
             ] : Rectangle {

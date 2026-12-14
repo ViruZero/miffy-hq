@@ -1,185 +1,319 @@
 // Pre-launch updater. This window is shown before MainWindow so an update can
 // be applied while the 30 FPS splash is not yet running.
+//
+// The screen is a warm storybook card: a cream paper panel with a hand-drawn
+// double border, Miffy examining a sprout with her magnifying glass, and a
+// crayon that colors the progress bar in as the update downloads.
+//
+// The orange wax is not drawn here. `src/crayon_fill.rs` builds a live
+// SharedPixelBuffer with real crayon texture and a rough diagonal stroke end,
+// and sends the crayon tip position with it.
+
+component StarFive inherits Path {
+    in property <length> star-size: 11px;
+    in property <color> line-color: #8C7F70;
+    width: star-size;
+    height: star-size;
+    viewbox-width: 20;
+    viewbox-height: 20;
+    commands: "M 10 1 L 12.35 6.55 L 18.5 6.9 L 13.7 10.9 L 15.3 16.85 L 10 13.6 L 4.7 16.85 L 6.3 10.9 L 1.5 6.9 L 7.65 6.55 Z";
+    fill: transparent;
+    stroke: line-color;
+    stroke-width: 1.7px;
+    opacity: 0.62;
+}
+
+component StarFour inherits Path {
+    in property <length> star-size: 6px;
+    in property <color> line-color: #8C7F70;
+    width: star-size;
+    height: star-size;
+    viewbox-width: 20;
+    viewbox-height: 20;
+    commands: "M 10 1 L 11.8 8.2 L 19 10 L 11.8 11.8 L 10 19 L 8.2 11.8 L 1 10 L 8.2 8.2 Z";
+    fill: transparent;
+    stroke: line-color;
+    stroke-width: 2.6px;
+    opacity: 0.6;
+}
+
+component DaisyOutline inherits Rectangle {
+    in property <length> flower-size: 26px;
+    in property <color> line-color: #8C7F70;
+    width: flower-size;
+    height: flower-size;
+    background: transparent;
+
+    // Six hand-drawn petal loops and a small center.
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 28;
+        viewbox-height: 28;
+        commands: "M 16.4 14 A 3.4 3.4 0 1 0 23.2 14 A 3.4 3.4 0 1 0 16.4 14 M 13.5 19 A 3.4 3.4 0 1 0 20.3 19 A 3.4 3.4 0 1 0 13.5 19 M 7.7 19 A 3.4 3.4 0 1 0 14.5 19 A 3.4 3.4 0 1 0 7.7 19 M 4.8 14 A 3.4 3.4 0 1 0 11.6 14 A 3.4 3.4 0 1 0 4.8 14 M 7.7 9 A 3.4 3.4 0 1 0 14.5 9 A 3.4 3.4 0 1 0 7.7 9 M 13.5 9 A 3.4 3.4 0 1 0 20.3 9 A 3.4 3.4 0 1 0 13.5 9 M 12 14 A 2 2 0 1 0 16 14 A 2 2 0 1 0 12 14";
+        fill: transparent;
+        stroke: line-color;
+        stroke-width: 0.8px;
+        opacity: 0.6;
+    }
+}
+
+// One tiny grain of wax thrown off by the crayon tip.
+component WaxSpeck inherits Rectangle {
+    in property <length> spot-size: 2px;
+    in property <color> tone: #D86224;
+    in property <float> weight: 1.0;
+    width: spot-size;
+    height: spot-size;
+    border-radius: spot-size / 2;
+    background: tone;
+    opacity: weight;
+    visible: weight > 0.02;
+}
+
 export component UpdaterWindow inherits Window {
     title: "Miffy HQ";
     no-frame: true;
     width: 420px;
     height: 560px;
-    background: #FFF8E7;
+    background: #FAF5E8;
     icon: @image-url("../assets/app_icon.png");
 
     in property <string> status_text: "Checking for updates...";
     in property <string> detail_text: "Peeking into the rabbit hole for new features...";
     in property <string> subdetail_text: "Connecting to Miffy HQ servers...";
     in property <string> size_text: "";
-    in property <string> version_text: "Miffy HQ v0.1.2 • Auto-updater";
-    in property <float> progress: 0.2;
+    in property <string> version_text: "Miffy HQ v0.1.3 • Auto-updater";
     in property <bool> show_size: false;
     in property <bool> show_skip: true;
+
+    // Live 2x wax layer from src/crayon_fill.rs. The tip is an offset from the
+    // top-left of the capsule interior, so the track position stays owned here.
+    in property <image> fill_image;
+    in property <length> crayon_dx: 8px;
+    in property <length> crayon_dy: 8px;
+    in property <float> speck_alpha: 0.0;
 
     callback skip();
 
     forward-focus: keys;
 
-    // Cream storybook paper with a crayon border and corner doodles.
-    Image {
-        x: 0px;
-        y: 0px;
-        width: parent.width;
-        height: parent.height;
-        source: @image-url("../assets/updater_paper.png");
-        image-fit: fill;
-    }
+    private property <length> track_x: 42px;
+    private property <length> track_y: 370px;
+    private property <length> track_width: 306px;
 
-    // Miffy checks the ground with her magnifying glass.
-    Image {
-        x: (parent.width - 300px) / 2;
-        y: 46px;
-        width: 300px;
-        height: 280px;
-        source: @image-url("../assets/updater_miffy.png");
-        image-fit: contain;
-    }
-
-    Text {
-        x: 28px;
-        y: 318px;
-        width: parent.width - 56px;
-        height: 44px;
-        text: root.status_text;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        wrap: word-wrap;
-        font-family: "Georgia";
-        font-size: 23px;
-        font-weight: 700;
-        color: #3C3328;
-    }
-
-    // Crayon progress bar.
+    // Soft paper card on a lighter cream desk.
     Rectangle {
-        x: 48px;
-        y: 398px;
-        width: parent.width - 96px;
-        height: 34px;
-        border-radius: 17px;
-        background: #FFFDF8;
-        border-width: 2px;
-        border-color: #9A8E7B;
+        x: 15px;
+        y: 14px;
+        width: 390px;
+        height: 532px;
+        border-radius: 18px;
+        background: #F7F0DE;
+        border-width: 1px;
+        border-color: #E9DCC4;
+        drop-shadow-blur: 10px;
+        drop-shadow-color: #6F5B4224;
+        drop-shadow-offset-y: 3px;
+        clip: true;
 
+        // Miffy looks down at the sprout with her magnifying glass. The PNG
+        // carries the same cream as the card and fades out at its edges.
+        Image {
+            x: (parent.width - 262px) / 2;
+            y: 30px;
+            width: 262px;
+            height: 264px;
+            source: @image-url("../assets/updater_miffy.png");
+            image-fit: contain;
+        }
+
+        // Hand-drawn double border, slightly off-straight on purpose.
+        Path {
+            width: parent.width;
+            height: parent.height;
+            commands: "M 42 20 C 135 18 245 22 348 19 C 362 19 370 27 370 41 C 371 180 369 360 370 491 C 370 505 362 512 348 512 C 245 514 135 510 42 513 C 28 513 20 505 20 491 C 19 360 21 180 20 41 C 20 27 28 20 42 20 Z";
+            fill: transparent;
+            stroke: #8C7F70;
+            stroke-width: 1.35px;
+            opacity: 0.55;
+        }
+        Path {
+            width: parent.width;
+            height: parent.height;
+            commands: "M 45 26.5 C 135 25 242 28 345 25.5 C 356 25.5 364 32 364 44 C 365 180 363 356 364 488 C 364 500 357 506 345 506.5 C 245 508 135 504.5 45 507 C 33 507 26 500 26 488 C 25 356 27 180 26 44 C 26 32 33 26.5 45 26.5 Z";
+            fill: transparent;
+            stroke: #8C7F70;
+            stroke-width: 0.9px;
+            opacity: 0.34;
+        }
+
+        StarFive { x: 28px; y: 28px; star-size: 11px; }
+        StarFour { x: 46px; y: 40px; star-size: 6px; }
+        StarFive { x: 352px; y: 28px; star-size: 11px; }
+        StarFour { x: 334px; y: 34px; star-size: 6px; }
+        DaisyOutline { x: 320px; y: 42px; flower-size: 26px; }
+
+        StarFive { x: 28px; y: 492px; star-size: 11px; }
+        StarFour { x: 46px; y: 486px; star-size: 6px; }
+        StarFive { x: 352px; y: 492px; star-size: 11px; }
+        StarFour { x: 334px; y: 492px; star-size: 6px; }
+
+        Text {
+            x: 30px;
+            y: 296px;
+            width: parent.width - 60px;
+            height: 34px;
+            text: root.status_text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            font-family: "Georgia";
+            font-size: 21px;
+            font-weight: 700;
+            color: #3D3229;
+        }
+
+        // Crayon progress track. The cream pill and the sketchy pencil line are
+        // drawn here; the orange wax arrives as one 2x image from Rust.
         Rectangle {
-            x: 2px;
-            y: 2px;
-            height: parent.height - 4px;
-            width: max(0px, (parent.width - 4px) * root.progress);
+            x: root.track_x;
+            y: root.track_y;
+            width: root.track_width;
+            height: 30px;
             border-radius: 15px;
+            background: #FBF3E2;
+            border-width: 2px;
+            border-color: #7D7061;
             clip: true;
-            background: @linear-gradient(90deg, #D86422 0%, #F18A4C 48%, #E8722C 100%);
 
-            // Waxy diagonal crayon hatching inside the fill.
-            for i in 28 : Path {
-                x: i * 12px - 8px;
-                y: -4px;
-                width: 16px;
-                height: parent.height + 8px;
-                viewbox-width: 16;
-                viewbox-height: 42;
-                commands: "M 0 42 L 16 0";
-                stroke: #B9531E;
-                stroke-width: 2.4px;
+            Image {
+                x: 2px;
+                y: 2px;
+                width: parent.width - 4px;
+                height: parent.height - 4px;
+                source: root.fill_image;
+                image-fit: fill;
+            }
+
+            Path {
+                width: parent.width;
+                height: parent.height;
+                commands: "M 20 1.2 C 90 0.2 220 2.1 286 0.9 C 299 1.1 305 8 305 15 C 305 22 299 29 286 29.1 C 220 28 90 29.5 20 29.2 C 8 29 1 22 1 15 C 1 8 8 1.2 20 1.2 Z";
                 fill: transparent;
-                opacity: 0.14;
+                stroke: #7D7061;
+                stroke-width: 1.1px;
+                opacity: 0.4;
             }
         }
 
-        // Crayon tip at the leading edge of the fill.
+        // Tiny wax specks beside the tip. Rust fades them out at 100%.
+        WaxSpeck {
+            x: root.track_x + 2px + root.crayon_dx + 9.5px;
+            y: root.track_y + 2px + root.crayon_dy - 2px;
+            spot-size: 2.4px;
+            tone: #D86224;
+            weight: root.speck_alpha * 0.85;
+        }
+        WaxSpeck {
+            x: root.track_x + 2px + root.crayon_dx + 16px;
+            y: root.track_y + 2px + root.crayon_dy + 2.5px;
+            spot-size: 1.7px;
+            tone: #E66B2E;
+            weight: root.speck_alpha * 0.8;
+        }
+        WaxSpeck {
+            x: root.track_x + 2px + root.crayon_dx + 6.5px;
+            y: root.track_y + 2px + root.crayon_dy + 6px;
+            spot-size: 1.5px;
+            tone: #F39256;
+            weight: root.speck_alpha * 0.9;
+        }
+
+        // The user's hand-drawn crayon PNG, trimmed of clear padding and
+        // Lanczos-scaled to 96px (alpha crop (398,408)-(1648,1660), square pad,
+        // premultiplied resize; the source PNG is never changed). Measured
+        // bottom-left wax tip of the non-transparent pixels: (0.0305, 0.9853)
+        // of the sprite box, so at 44px the point sits 1.34px in from the left
+        // and 43.34px from the top. The body always leans up-and-right.
         Image {
-            x: min(parent.width - 60px, max(0px, (parent.width - 4px) * root.progress - 52px));
-            y: -30px;
-            width: 64px;
-            height: 64px;
-            source: @image-url("../assets/updater_crayon.png");
+            x: root.track_x + 2px + root.crayon_dx - 1.34px;
+            y: root.track_y + 2px + root.crayon_dy - 43.34px;
+            width: 44px;
+            height: 44px;
+            source: @image-url("../assets/updater_crayon_sprite.png");
             image-fit: contain;
         }
-    }
-
-    Text {
-        x: 48px;
-        y: 436px;
-        width: parent.width - 96px;
-        height: 16px;
-        text: root.size_text;
-        visible: root.show_size;
-        horizontal-alignment: center;
-        font-family: "Segoe UI";
-        font-size: 10.5px;
-        color: #8B7E6B;
-    }
-
-    Text {
-        x: 30px;
-        y: 454px;
-        width: parent.width - 60px;
-        height: 21px;
-        text: root.detail_text;
-        horizontal-alignment: center;
-        overflow: elide;
-        font-family: "Segoe UI";
-        font-size: 12.5px;
-        color: #6D6355;
-    }
-
-    Text {
-        x: 30px;
-        y: 476px;
-        width: parent.width - 60px;
-        height: 21px;
-        text: root.subdetail_text;
-        horizontal-alignment: center;
-        overflow: elide;
-        font-family: "Segoe UI";
-        font-size: 12.5px;
-        color: #8B7E6B;
-    }
-
-    Text {
-        x: 60px;
-        y: 504px;
-        width: 300px;
-        height: 17px;
-        text: root.version_text;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        font-family: "Segoe UI";
-        font-size: 10.5px;
-        color: #8D8170;
-    }
-
-    Rectangle {
-        x: parent.width - 82px;
-        y: 496px;
-        width: 58px;
-        height: 27px;
-        border-radius: 13.5px;
-        background: skip_touch.has-hover ? #F2E4CB : transparent;
-        border-width: 1px;
-        border-color: #D9CBB2;
-        visible: root.show_skip;
 
         Text {
-            width: 100%;
-            height: 100%;
-            text: "Skip";
+            x: 30px;
+            y: 424px;
+            width: parent.width - 60px;
+            height: 18px;
+            text: root.detail_text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+            font-family: "Segoe UI";
+            font-size: 12.5px;
+            color: #6E6052;
+        }
+
+        Text {
+            x: 30px;
+            y: 444px;
+            width: parent.width - 60px;
+            height: 18px;
+            text: root.subdetail_text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+            font-family: "Segoe UI";
+            font-size: 11.5px;
+            color: #6E6052;
+        }
+
+        Text {
+            x: 30px;
+            y: 470px;
+            width: 270px;
+            height: 16px;
+            text: root.version_text;
             horizontal-alignment: center;
             vertical-alignment: center;
             font-family: "Segoe UI";
-            font-size: 11px;
-            color: #8A7D69;
+            font-size: 10px;
+            color: #8A7C6D;
         }
 
-        skip_touch := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { root.skip(); }
+        // Stays visible, but goes faint and inert during the atomic swap.
+        Rectangle {
+            x: 304px;
+            y: 467px;
+            width: 58px;
+            height: 23px;
+            border-radius: 11.5px;
+            background: skip_touch.has-hover && root.show_skip ? #F2E4CB : transparent;
+            border-width: 1px;
+            border-color: #D9CBB2;
+            opacity: root.show_skip ? 1.0 : 0.38;
+
+            Text {
+                width: 100%;
+                height: 100%;
+                text: "Skip · Esc";
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                font-family: "Segoe UI";
+                font-size: 9.5px;
+                color: #8A7D69;
+            }
+
+            skip_touch := TouchArea {
+                enabled: root.show_skip;
+                mouse-cursor: pointer;
+                clicked => { root.skip(); }
+            }
         }
     }
 

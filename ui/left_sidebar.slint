@@ -114,7 +114,7 @@ export component LeftSidebar inherits Rectangle {
             Text { text: "MISSION CONTROL"; font-size: 10px; font-weight: 700; color: root.text_sub; }
             SidebarItem { label: "HQ Office"; active: root.active_view == 0; is_night: root.is_night; clicked => { root.select_view(0); } }
             SidebarItem { label: "Agents"; active: root.active_view == 1; is_night: root.is_night; clicked => { root.select_view(1); } }
-            SidebarItem { label: "Logs"; active: root.active_view == 2; is_night: root.is_night; clicked => { root.select_view(2); } }
+            SidebarItem { label: "Chat History"; subtitle: "Past local conversations"; active: root.active_view == 2; is_night: root.is_night; clicked => { root.select_view(2); } }
             SidebarItem { label: "Task Manager"; active: root.active_view == 3; is_night: root.is_night; clicked => { root.select_view(3); } }
         }
 

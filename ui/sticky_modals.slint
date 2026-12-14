@@ -122,7 +122,7 @@ export component NewBoardModal inherits Rectangle {
             Text { text: "New Project Roadmap Board"; font-size: 15px; font-weight: 700; color: #F8FAFC; }
             Rectangle {
                 height: 36px; border-radius: 8px; background: #1B253A; border-width: 1px; border-color: #2E3D59;
-                if root.name_draft == "" : Text { x: 10px; height: parent.height; vertical-alignment: center; text: "e.g. Kalshi v3 Ideas"; font-size: 12px; color: #64748B; }
+                if root.name_draft == "" : Text { x: 10px; height: parent.height; vertical-alignment: center; text: "e.g. Study Plan Ideas"; font-size: 12px; color: #64748B; }
                 TextInput {
                     x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center;
                     color: #F8FAFC; font-size: 12px; text <=> root.name_draft;

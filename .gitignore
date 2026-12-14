@@ -7,3 +7,10 @@ dist/
 data/
 *.db-wal
 *.db-shm
+
+# Local secrets and generated preview/updater folders.
+.env
+.env.*
+/preview/
+/assets_staging/
+/assets_old/

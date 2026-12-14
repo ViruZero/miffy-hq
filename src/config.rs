@@ -127,11 +127,19 @@ pub struct WindowConfig {
     pub start_at_login: bool,
     pub display_mode: String, // "borderless", "fullscreen", "windowed"
     pub resolution: String,   // "auto", "1280x720", "1440x900", "1600x900", "1920x1080"
+    // Windowed Fullscreen starts maximized. A saved Windowed mode still wins.
+    pub start_maximized: bool,
 }
 
 impl Default for WindowConfig {
     fn default() -> Self {
-        Self { monitor_preference: "top".to_string(), start_at_login: false, display_mode: "borderless".to_string(), resolution: "auto".to_string() }
+        Self {
+            monitor_preference: "top".to_string(),
+            start_at_login: false,
+            display_mode: "borderless".to_string(),
+            resolution: "auto".to_string(),
+            start_maximized: true,
+        }
     }
 }
 
@@ -145,7 +153,9 @@ pub struct ThemeConfig {
 
 impl Default for ThemeConfig {
     fn default() -> Self {
-        Self { auto_switch: true, day_start_hour: 7, day_end_hour: 19 }
+        // New members start in the warm light storybook theme. Auto Day/Night
+        // stays opt-in and existing saved configs keep their own value.
+        Self { auto_switch: false, day_start_hour: 7, day_end_hour: 19 }
     }
 }
 
@@ -312,6 +322,25 @@ pub fn current_local_hour() -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_theme_defaults_to_manual_light() {
+        assert!(!ThemeConfig::default().auto_switch);
+    }
+
+    #[test]
+    fn test_fresh_install_starts_maximized() {
+        let window = WindowConfig::default();
+        assert_eq!(window.display_mode, "borderless");
+        assert!(window.start_maximized);
+    }
+
+    #[test]
+    fn test_existing_config_without_maximized_field_still_maximizes() {
+        let old = "monitor_preference = \"top\"\nstart_at_login = false\ndisplay_mode = \"borderless\"\nresolution = \"auto\"\n";
+        let window: WindowConfig = toml::from_str(old).expect("old window config");
+        assert!(window.start_maximized);
+    }
 
     #[test]
     fn test_agent_roster_defaults_and_cap() {

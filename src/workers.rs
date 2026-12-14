@@ -1,4 +1,4 @@
-﻿use crate::app_state::{agent_meta_by_index, apply_agents_and_logs, apply_bots_to_ui, to_slint_chat, SharedBotUiState};
+﻿use crate::app_state::{agent_meta_by_index, apply_agents_to_ui, apply_bots_to_ui, apply_chat_history_to_ui, to_slint_chat, SharedBotUiState};
 use crate::bots_ssh;
 use crate::config::{self, AppConfig};
 use crate::connections;
@@ -23,7 +23,11 @@ pub fn spawn_chat_turn(
         let (cur_id, cur_name, _, _, _) = agent_meta_by_index(&cfg.lock().unwrap(), cur_idx);
         let refreshed = hermes.get_display_history(&cur_id, &cur_name);
         let _ = slint::invoke_from_event_loop(move || {
-            if let Some(u) = ui_weak.upgrade() { u.set_chat_messages(to_slint_chat(refreshed)); }
+            if let Some(u) = ui_weak.upgrade() {
+                u.set_chat_messages(to_slint_chat(refreshed));
+                let snap_cfg = cfg.lock().unwrap().clone();
+                apply_chat_history_to_ui(&u, &hermes, &snap_cfg);
+            }
         });
     });
 }
@@ -64,9 +68,8 @@ pub fn spawn_vps_poll_once(
         };
         let _ = slint::invoke_from_event_loop(move || {
             if let Some(u) = ui_weak.upgrade() {
-                u.set_vps_status(SharedString::from(updated.vps.connection_note.clone()));
                 apply_bots_to_ui(&u, &updated, &snap_cfg);
-                apply_agents_and_logs(&u, &updated, &snap_cfg);
+                apply_agents_to_ui(&u, &updated, &snap_cfg);
             }
         });
     });
@@ -100,7 +103,7 @@ pub fn spawn_hermes_watchdog(
                 if h_chg { u.set_hermes_status(SharedString::from(header)); }
                 if d_chg {
                     apply_bots_to_ui(&u, &updated, &snap_cfg);
-                    apply_agents_and_logs(&u, &updated, &snap_cfg);
+                    apply_agents_to_ui(&u, &updated, &snap_cfg);
                 }
             });
         }
@@ -130,9 +133,8 @@ pub fn spawn_vps_poller(
                 let weak = ui_weak.clone();
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(u) = weak.upgrade() {
-                        u.set_vps_status(SharedString::from(updated.vps.connection_note.clone()));
-                        apply_bots_to_ui(&u, &updated, &snap_cfg);
-                        apply_agents_and_logs(&u, &updated, &snap_cfg);
+                                apply_bots_to_ui(&u, &updated, &snap_cfg);
+                        apply_agents_to_ui(&u, &updated, &snap_cfg);
                     }
                 });
             }

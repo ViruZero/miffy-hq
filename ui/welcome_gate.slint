@@ -31,7 +31,6 @@ component GateInput inherits VerticalLayout {
 }
 
 export component WelcomeGate inherits Rectangle {
-    in property <bool> is_night: false;
     in property <bool> has_app_icon: false;
     in property <image> app_icon;
 
@@ -62,13 +61,18 @@ export component WelcomeGate inherits Rectangle {
     private property <string> pack_draft: "default";
     private property <string> persona_draft: "You are a warm, organized lifestyle and scheduling companion. Help the user plan their day, organize to-do lists, study notes, and calendar events.";
 
-    property <color> bg_page: root.is_night ? #0F1625 : #FAF4E8;
-    property <color> bg_card: root.is_night ? #172033 : #FFFFFF;
-    property <color> bg_box: root.is_night ? #1E2A42 : #F4ECE0;
-    property <color> border_col: root.is_night ? #2D3D5C : #D9CBB6;
-    property <color> text_main: root.is_night ? #F1F5F9 : #2B221B;
-    property <color> text_sub: root.is_night ? #94A3B8 : #6E6053;
-    property <color> accent: root.is_night ? #E89B4C : #7FA384;
+    // Cozy storybook paper palette. The gate keeps this warm look in every
+    // theme, so new members never meet a dark navy or slate sign-up screen.
+    property <color> bg_page: #F5ECD7;
+    property <color> bg_card: #FFF8E7;
+    property <color> bg_box: #EDE0C8;
+    property <color> border_col: #D8C7AE;
+    property <color> text_main: #4A3728;
+    property <color> text_sub: #6B5745;
+    property <color> accent: #D98A4E;
+    property <color> accent_deep: #8F4E22;
+    property <color> accent_text: #3A2A1C;
+    property <color> sage: #7FA68A;
 
     background: root.bg_page;
 
@@ -126,10 +130,10 @@ export component WelcomeGate inherits Rectangle {
                             { i: 1, lbl: "2. Your AI" },
                         ] : Rectangle {
                             height: 26px; y: 11px; border-radius: 13px;
-                            background: root.step == st.i ? root.accent : root.bg_box;
+                            background: root.step == st.i ? root.sage : root.bg_box;
                             HorizontalLayout {
                                 padding-left: 11px; padding-right: 11px;
-                                Text { text: st.lbl; font-size: 11px; font-weight: 700; color: root.step == st.i ? #FFFFFF : root.text_sub; vertical-alignment: center; }
+                                Text { text: st.lbl; font-size: 11px; font-weight: 700; color: root.step == st.i ? #24352A : root.text_sub; vertical-alignment: center; }
                             }
                         }
                     }
@@ -149,7 +153,7 @@ export component WelcomeGate inherits Rectangle {
                             width: 92px; height: 92px; border-radius: 46px;
                             background: root.accent; border-width: 2.5px; border-color: root.border_col; clip: true;
                             if root.has_user_avatar : Image { width: 100%; height: 100%; source: root.user_avatar; image-fit: cover; }
-                            if !root.has_user_avatar : Text { text: root.user_initial; font-size: 32px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+                            if !root.has_user_avatar : Text { text: root.user_initial; font-size: 32px; font-weight: 700; color: root.accent_text; horizontal-alignment: center; vertical-alignment: center; }
                         }
 
                         VerticalLayout {
@@ -161,7 +165,7 @@ export component WelcomeGate inherits Rectangle {
                                 bg_col: root.bg_box; border_col: root.border_col;
                                 text_main: root.text_main; text_sub: root.text_sub;
                             }
-                            if root.step1_err != "" : Text { text: root.step1_err; font-size: 11px; font-weight: 600; color: #F87171; }
+                            if root.step1_err != "" : Text { text: root.step1_err; font-size: 11px; font-weight: 600; color: #B5533C; }
                         }
                     }
 
@@ -207,7 +211,7 @@ export component WelcomeGate inherits Rectangle {
                                 }
                             }
                         }
-                        Text { text: "Continue to Create Your AI Agent ->"; font-size: 14px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+                        Text { text: "Continue to Create Your AI Agent ->"; font-size: 14px; font-weight: 700; color: root.accent_text; horizontal-alignment: center; vertical-alignment: center; }
                     }
                 }
 
@@ -223,7 +227,7 @@ export component WelcomeGate inherits Rectangle {
                                 alignment: space-between;
                                 VerticalLayout {
                                     spacing: 1px;
-                                    Text { text: "Get Your Free Groq AI Key (1 minute)"; font-size: 13px; font-weight: 700; color: root.accent; }
+                                    Text { text: "Get Your Free Groq AI Key (1 minute)"; font-size: 13px; font-weight: 700; color: root.accent_deep; }
                                     Text { text: "Powers your AI companion, smart scheduling, and Notebook AI"; font-size: 10px; color: root.text_sub; }
                                 }
                                 Rectangle {
@@ -231,7 +235,7 @@ export component WelcomeGate inherits Rectangle {
                                     TouchArea { mouse-cursor: pointer; clicked => { root.open_groq_signup(); } }
                                     HorizontalLayout {
                                         padding-left: 12px; padding-right: 12px;
-                                        Text { text: "Open Groq Sign-Up ->"; font-size: 11px; font-weight: 700; color: #FFFFFF; vertical-alignment: center; }
+                                        Text { text: "Open Groq Sign-Up ->"; font-size: 11px; font-weight: 700; color: root.accent_text; vertical-alignment: center; }
                                     }
                                 }
                             }
@@ -255,8 +259,8 @@ export component WelcomeGate inherits Rectangle {
                               ps: "You are an imaginative creative partner helping brainstorm ideas and organize projects." },
                         ] : Rectangle {
                             horizontal-stretch: 1; height: 48px; border-radius: 10px;
-                            background: root.preset_id == pr.id ? root.accent : root.bg_box;
-                            border-width: 1px; border-color: root.preset_id == pr.id ? root.accent : root.border_col;
+                            background: root.preset_id == pr.id ? root.sage : root.bg_box;
+                            border-width: 1px; border-color: root.preset_id == pr.id ? root.sage : root.border_col;
                             TouchArea {
                                 mouse-cursor: pointer;
                                 clicked => {
@@ -266,8 +270,8 @@ export component WelcomeGate inherits Rectangle {
                             }
                             VerticalLayout {
                                 alignment: center; spacing: 1px;
-                                Text { text: pr.lbl; font-size: 11px; font-weight: 700; color: root.preset_id == pr.id ? #FFFFFF : root.text_main; horizontal-alignment: center; }
-                                Text { text: pr.sub; font-size: 9px; color: root.preset_id == pr.id ? #FFFFFFDD : root.text_sub; horizontal-alignment: center; }
+                                Text { text: pr.lbl; font-size: 11px; font-weight: 700; color: root.preset_id == pr.id ? #24352A : root.text_main; horizontal-alignment: center; }
+                                Text { text: pr.sub; font-size: 9px; color: root.preset_id == pr.id ? #24352A : root.text_sub; horizontal-alignment: center; }
                             }
                         }
                     }
@@ -290,16 +294,16 @@ export component WelcomeGate inherits Rectangle {
                         is_password: true;
                         value <=> root.api_key_draft;
                         bg_col: root.bg_box;
-                        border_col: root.error_text != "" ? #DC2626 : root.border_col;
+                        border_col: root.error_text != "" ? #B5533C : root.border_col;
                         text_main: root.text_main;
                         text_sub: root.text_sub;
                     }
 
                     if root.error_text != "" : Rectangle {
-                        border-radius: 8px; background: #DC262622; border-width: 1px; border-color: #DC2626;
+                        border-radius: 8px; background: #B5533C22; border-width: 1px; border-color: #B5533C;
                         VerticalLayout {
                             padding: 9px;
-                            Text { text: root.error_text; font-size: 11px; font-weight: 600; color: #F87171; wrap: word-wrap; }
+                            Text { text: root.error_text; font-size: 11px; font-weight: 600; color: #B5533C; wrap: word-wrap; }
                         }
                     }
 
@@ -324,7 +328,7 @@ export component WelcomeGate inherits Rectangle {
                             }
                             Text {
                                 text: root.verifying ? "Verifying Key with Groq..." : "Verify Key & Enter Miffy HQ";
-                                font-size: 13px; font-weight: 700; color: #FFFFFF;
+                                font-size: 13px; font-weight: 700; color: root.accent_text;
                                 horizontal-alignment: center; vertical-alignment: center;
                             }
                         }

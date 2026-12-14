@@ -8,6 +8,7 @@ mod calendar;
 mod calendar_sync;
 mod config;
 mod connections;
+mod crayon_fill;
 mod diorama;
 mod gpu_amd;
 mod hermes_manager;
@@ -26,9 +27,9 @@ mod window;
 mod workers;
 
 use app_state::{
-    agent_meta_by_index, apply_agents_and_logs, apply_bots_to_ui, apply_profile_to_ui,
+    agent_meta_by_index, apply_agents_to_ui, apply_bots_to_ui, apply_chat_history_to_ui, apply_profile_to_ui,
     apply_selected_bot_avatar, assets_status_text, build_pack_rows, clear_sprite_cache,
-    set_log_filter, step_diorama_and_apply, to_slint_chat, trigger_bot_greet, SharedBotUiState,
+    step_diorama_and_apply, to_slint_chat, trigger_bot_greet, SharedBotUiState,
 };
 use calendar::CalendarController;
 use chrono::{Local, Timelike};
@@ -76,11 +77,18 @@ fn apply_display_settings(w: &MainWindow, win_cfg: &config::WindowConfig) {
             if win_cfg.monitor_preference == "top" {
                 if let Some(m) = window::find_top_monitor() {
                     w.window().set_position(PhysicalPosition::new(m.left, m.top));
-                    w.window().set_size(PhysicalSize::new(m.width as u32, (m.height - 40).max(620) as u32));
+                    w.window().set_size(PhysicalSize::new(
+                        m.width as u32,
+                        m.height.max(620) as u32,
+                    ));
                 }
             }
-            w.window().set_maximized(true);
-            w.set_monitor_info(SharedString::from("Display: Windowed Fullscreen"));
+            // Fresh installs keep the native titlebar and open maximized. A
+            // saved Windowed preference is handled above and is not changed.
+            w.window().set_maximized(win_cfg.start_maximized);
+            w.set_monitor_info(SharedString::from(
+                if win_cfg.start_maximized { "Display: Windowed Fullscreen (Maximized)" } else { "Display: Windowed Fullscreen" },
+            ));
         }
     }
 }
@@ -88,7 +96,7 @@ fn apply_display_settings(w: &MainWindow, win_cfg: &config::WindowConfig) {
 fn apply_top_monitor(w: &MainWindow) {
     if let Some(m) = window::find_top_monitor() {
         w.window().set_position(PhysicalPosition::new(m.left, m.top));
-        w.window().set_size(PhysicalSize::new(m.width as u32, (m.height - 40).max(620) as u32));
+        w.window().set_size(PhysicalSize::new(m.width as u32, m.height.max(620) as u32));
         w.window().set_maximized(true);
         w.set_monitor_info(SharedString::from(format!("Top monitor snapped ({}x{} at {}, {})", m.width, m.height, m.left, m.top)));
     } else {
@@ -125,17 +133,43 @@ fn ensure_working_directory() {
     }
 }
 
+#[cfg(windows)]
+fn acquire_single_instance_mutex() -> Option<windows::Win32::Foundation::HANDLE> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::BOOL;
+    use windows::Win32::System::Threading::CreateMutexW;
+
+    // Inno Setup's AppMutex watches this exact name. Keep the returned handle
+    // alive for the whole process so setup and uninstall can wait for Miffy HQ
+    // to close before they replace or remove locked files.
+    let name: Vec<u16> = "MiffyHQ_Running_Mutex\0".encode_utf16().collect();
+    match unsafe { CreateMutexW(None, BOOL(0), PCWSTR(name.as_ptr())) } {
+        Ok(handle) => Some(handle),
+        Err(err) => {
+            eprintln!("[app] Could not create MiffyHQ_Running_Mutex: {err}");
+            None
+        }
+    }
+}
+
 fn main() {
+    #[cfg(windows)]
+    let _miffy_mutex = acquire_single_instance_mutex();
+
     ensure_working_directory();
 
     // The updater runs before any window is created. If it installs a new
-    // binary it relaunches with --skip-update-check and exits the old process.
+    // binary or runs the silent setup it exits, and the new app starts with
+    // --skip-update-check.
     let skip_update_check = std::env::args().any(|arg| arg == "--skip-update-check");
-    // A relaunch after an exe-only update skips the version check, but it
-    // still needs to catch up on disk assets. When both are current there is
-    // no updater window at all.
+    // A relaunch after an update skips the release check, but the installer
+    // stamp and the asset bundle must still match this binary. When both
+    // match there is no updater window at all.
+    let install_dir = updater::install_dir();
+    let installer_ready = updater::installer_matches_version(&install_dir);
+    updater::clear_silent_setup_marker_if_current(&install_dir);
     let assets_ready = updater::assets_match_version(Path::new("assets"));
-    let updater_window = if skip_update_check && assets_ready {
+    let updater_window = if skip_update_check && assets_ready && installer_ready {
         None
     } else {
         let mode = if skip_update_check {
@@ -209,24 +243,24 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
         ui.set_ai_groq_model(c.assistant.groq_model.clone().into());
         ui.set_ai_ollama_url(c.assistant.ollama_url.clone().into());
         ui.set_ai_ollama_model(c.assistant.ollama_model.clone().into());
-        ui.set_vps_ssh_host(c.vps.ssh_host.clone().into());
-        ui.set_vps_ssh_key(c.vps.ssh_key_path.clone().into());
         ui.set_display_mode(c.window.display_mode.clone().into());
         ui.set_window_resolution(c.window.resolution.clone().into());
-        ui.set_is_night(config::is_night_hour(config::current_local_hour(), c.theme.day_start_hour, c.theme.day_end_hour));
+        let start_night = c.theme.auto_switch
+            && config::is_night_hour(config::current_local_hour(), c.theme.day_start_hour, c.theme.day_end_hour);
+        ui.set_is_night(start_night);
         ui.set_pack_rows(build_pack_rows(&c));
         let st = shared_bots.lock().unwrap().clone();
         apply_bots_to_ui(&ui, &st, &c);
-        apply_agents_and_logs(&ui, &st, &c);
+        apply_agents_to_ui(&ui, &st, &c);
         apply_profile_to_ui(&ui, &c);
         apply_selected_bot_avatar(&ui, &c, 0);
         studio::apply_studio_to_ui(&ui, &c, 0);
-        ui.set_vps_status(SharedString::from(st.vps.connection_note));
         let (id0, name0, _, _, _) = agent_meta_by_index(&c, 0);
         ui.set_chat_messages(to_slint_chat(hermes.get_display_history(&id0, &name0)));
+        apply_chat_history_to_ui(&ui, &hermes, &c);
     }
     study_ctrl.borrow_mut().apply_to_ui(&ui);
-    study::load_study_gif(ui.as_weak(), PathBuf::from("assets"));
+    study::load_study_background(ui.as_weak(), PathBuf::from("assets"));
     cal_ctrl.borrow().apply_to_ui(&ui);
     tasks_ctrl.borrow().apply_to_ui(&ui);
     sticky_ctrl.borrow().attach_models(&ui);
@@ -343,7 +377,7 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
                                 u.set_onboarding_verifying(false); u.set_onboarding_open(false); u.set_onboarding_complete(true);
                                 u.set_ai_provider("groq".into()); u.set_ai_groq_key(k_str.into());
                                 apply_bots_to_ui(&u, &st, &snap_cfg);
-                                apply_agents_and_logs(&u, &st, &snap_cfg);
+                                apply_agents_to_ui(&u, &st, &snap_cfg);
                                 apply_selected_bot_avatar(&u, &snap_cfg, 0);
                                 u.set_pack_rows(build_pack_rows(&snap_cfg));
                                 studio::apply_studio_to_ui(&u, &snap_cfg, 0);
@@ -451,7 +485,7 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
             let st = b.lock().unwrap().clone();
             u.set_wizard_open(false);
             apply_bots_to_ui(&u, &st, &snap_cfg);
-            apply_agents_and_logs(&u, &st, &snap_cfg);
+            apply_agents_to_ui(&u, &st, &snap_cfg);
             apply_selected_bot_avatar(&u, &snap_cfg, new_idx as i32);
             u.set_pack_rows(build_pack_rows(&snap_cfg));
             studio::apply_studio_to_ui(&u, &snap_cfg, new_idx);
@@ -525,7 +559,7 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
                 let snap_cfg = c.lock().unwrap().clone();
                 let st = bots.lock().unwrap().clone();
                 apply_bots_to_ui(&u, &st, &snap_cfg);
-                apply_agents_and_logs(&u, &st, &snap_cfg);
+                apply_agents_to_ui(&u, &st, &snap_cfg);
                 apply_profile_to_ui(&u, &snap_cfg);
                 apply_selected_bot_avatar(&u, &snap_cfg, u.get_selected_bot_idx());
                 studio::apply_studio_to_ui(&u, &snap_cfg, sidx.get());
@@ -535,11 +569,50 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
             }
         });
     }
+    // Chat History: search, resume, and delete saved local conversations.
     {
-        let (w, bots, c) = (ui.as_weak(), shared_bots.clone(), cfg.clone());
-        ui.on_set_log_filter(move |filter| {
-            set_log_filter(filter.as_str());
-            if let Some(u) = w.upgrade() { apply_agents_and_logs(&u, &bots.lock().unwrap().clone(), &c.lock().unwrap().clone()); }
+        let (w, h, c) = (ui.as_weak(), hermes.clone(), cfg.clone());
+        ui.on_set_chat_history_query(move |query| {
+            if let Some(u) = w.upgrade() {
+                u.set_chat_history_query(query.clone());
+                let snap_cfg = c.lock().unwrap().clone();
+                apply_chat_history_to_ui(&u, &h, &snap_cfg);
+            }
+        });
+    }
+    {
+        let (w, h, c, sel) = (ui.as_weak(), hermes.clone(), cfg.clone(), selected_bot_idx.clone());
+        ui.on_open_chat_history(move |bot_id| {
+            let snap_cfg = c.lock().unwrap().clone();
+            let Some(found) = snap_cfg.agents.iter().position(|a| a.id == bot_id.as_str()) else { return; };
+            let idx = found as i32;
+            trigger_bot_greet(found);
+            let (id, name, room, hint, _) = agent_meta_by_index(&snap_cfg, idx);
+            *sel.lock().unwrap() = idx;
+            if let Some(u) = w.upgrade() {
+                apply_selected_bot_avatar(&u, &snap_cfg, idx);
+                u.set_selected_bot_idx(idx); u.set_selected_bot_name(name.clone().into());
+                u.set_selected_bot_room(room.into()); u.set_chat_context_hint(hint.into());
+                u.set_chat_messages(to_slint_chat(h.get_display_history(&id, &name)));
+                u.set_drawer_open(true);
+                u.set_active_view(0);
+            }
+        });
+    }
+    {
+        let (w, h, c, sel) = (ui.as_weak(), hermes.clone(), cfg.clone(), selected_bot_idx.clone());
+        ui.on_delete_chat_history(move |bot_id| {
+            let id = bot_id.to_string();
+            h.delete_conversation(&id);
+            let snap_cfg = c.lock().unwrap().clone();
+            let current = *sel.lock().unwrap();
+            let (cur_id, cur_name, _, _, _) = agent_meta_by_index(&snap_cfg, current);
+            if let Some(u) = w.upgrade() {
+                apply_chat_history_to_ui(&u, &h, &snap_cfg);
+                if cur_id == id {
+                    u.set_chat_messages(to_slint_chat(h.get_display_history(&cur_id, &cur_name)));
+                }
+            }
         });
     }
     {
@@ -557,27 +630,6 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
             if let Some(u) = w.upgrade() { u.set_ai_status(SharedString::from(format!("Saved ({})", prov))); }
         });
     }
-    {
-        let (w, c, p, bots) = (ui.as_weak(), cfg.clone(), config_path.clone(), shared_bots.clone());
-        ui.on_save_vps_config(move |host, key| {
-            {
-                let mut g = c.lock().unwrap();
-                g.vps.ssh_host = host.trim().to_string();
-                g.vps.ssh_key_path = key.trim().to_string();
-                config::save_config(&g, &p);
-            }
-            if let Some(u) = w.upgrade() { u.set_vps_status(SharedString::from("Oracle VPS: saved & polling...")); }
-            workers::spawn_vps_poll_once(w.clone(), p.clone(), c.clone(), bots.clone());
-        });
-    }
-    {
-        let (w, p, c, bots) = (ui.as_weak(), config_path.clone(), cfg.clone(), shared_bots.clone());
-        ui.on_poll_vps_now(move || {
-            if let Some(u) = w.upgrade() { u.set_vps_status(SharedString::from("Oracle VPS: polling...")); }
-            workers::spawn_vps_poll_once(w.clone(), p.clone(), c.clone(), bots.clone());
-        });
-    }
-
     // Chat & Multi-Backend Routing
     {
         let (w, sel, h, c) = (ui.as_weak(), selected_bot_idx.clone(), hermes.clone(), cfg.clone());
@@ -607,7 +659,10 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
             };
             let (bot_id, bot_name, _, _, kind) = agent_meta_by_index(&snap_cfg, cur_idx);
             h.push_user_message(&bot_id, &trimmed);
-            if let Some(u) = w.upgrade() { u.set_chat_messages(to_slint_chat(h.get_display_history(&bot_id, &bot_name))); }
+            if let Some(u) = w.upgrade() {
+                u.set_chat_messages(to_slint_chat(h.get_display_history(&bot_id, &bot_name)));
+                apply_chat_history_to_ui(&u, &h, &snap_cfg);
+            }
 
             let live_context = {
                 let st = bots.lock().unwrap();
@@ -615,7 +670,7 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
                     "trackerpro" => st.vps.trackerpro.context_summary.clone(),
                     "kalshi" => st.vps.kalshi.context_summary.clone(),
                     "ssh_server" => st.custom_ssh.get(&bot_id).map(|s| s.summary.clone()).unwrap_or_else(|| "SSH server awaiting first poll.".to_string()),
-                    _ => format!("{}\n\n{}", pc.lock().unwrap(), st.vps.format_overview()),
+                    _ => pc.lock().unwrap().clone(),
                 }
             };
 
@@ -639,6 +694,7 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(u) = w2.upgrade() {
                             u.set_chat_messages(to_slint_chat(refreshed));
+                            apply_chat_history_to_ui(&u, &h2, &c2.lock().unwrap());
                             dispatch_workspace_actions(&u, actions);
                         }
                     });
@@ -662,6 +718,7 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(u) = w2.upgrade() {
                             u.set_chat_messages(to_slint_chat(refreshed));
+                            apply_chat_history_to_ui(&u, &h2, &c2.lock().unwrap());
                             dispatch_workspace_actions(&u, actions);
                         }
                     });

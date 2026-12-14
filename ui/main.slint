@@ -1,10 +1,10 @@
-﻿import { BotItem, PackRow, AgentCardItem, LogEntry, ProcessItem, SoundscapeItem, CalDayCell, CalMiniDay, CalFeedItem, CalWeekDay, CalAllDayItem, CalTimedEvent, CalHourLabel, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem } from "types.slint";
+﻿import { BotItem, PackRow, AgentCardItem, ChatHistoryItem, ProcessItem, SoundscapeItem, CalDayCell, CalMiniDay, CalFeedItem, CalWeekDay, CalAllDayItem, CalTimedEvent, CalHourLabel, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem } from "types.slint";
 import { TopBar } from "top_bar.slint";
 import { LeftSidebar } from "left_sidebar.slint";
 import { RoomCard } from "room_card.slint";
 import { ChatDrawer } from "chat_drawer.slint";
 import { AgentsView } from "agents_view.slint";
-import { LogsView } from "logs_view.slint";
+import { ChatHistoryView } from "chat_history_view.slint";
 import { TaskManagerView } from "task_manager.slint";
 import { StudyView } from "study_view.slint";
 import { CalendarView } from "calendar_view.slint";
@@ -18,7 +18,7 @@ import { SplashScreen } from "splash_screen.slint";
 import { WelcomeGate } from "welcome_gate.slint";
 import { UpdaterWindow } from "updater_screen.slint";
 
-export { BotItem, PackRow, AgentCardItem, LogEntry, ProcessItem, SoundscapeItem, CalDayCell, CalMiniDay, CalFeedItem, CalWeekDay, CalAllDayItem, CalTimedEvent, CalHourLabel, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem }
+export { BotItem, PackRow, AgentCardItem, ChatHistoryItem, ProcessItem, SoundscapeItem, CalDayCell, CalMiniDay, CalFeedItem, CalWeekDay, CalAllDayItem, CalTimedEvent, CalHourLabel, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem }
 export { UpdaterWindow }
 
 export component MainWindow inherits Window {
@@ -65,13 +65,14 @@ export component MainWindow inherits Window {
     preferred-width: 1400px; preferred-height: 860px; min-width: 960px; min-height: 620px;
 
     in-out property <bool> is_night: false;
-    in-out property <bool> auto_theme: true;
+    in-out property <bool> auto_theme: false;
     in-out property <bool> start_at_login: false;
     in-out property <bool> pin_awake: false;
     in-out property <bool> sidebar_open: false;
-    in-out property <bool> vps_live: false;
-    in-out property <int> active_view: 0; // 0=Dash 1=Agents 2=Logs 3=TaskMgr 4=Settings 5=Study 6=Cal 7=Tasks 8=Sticky
-    in-out property <string> log_filter: "All";
+    in-out property <bool> server_live: false;
+    in-out property <int> active_view: 0; // 0=Dash 1=Agents 2=Chat History 3=TaskMgr 4=Settings 5=Study 6=Cal 7=Tasks 8=Sticky
+    in-out property <string> chat_history_query: "";
+    in-out property <[ChatHistoryItem]> chat_history: [];
     in-out property <float> anim_phase: 0.0;
 
     // Settings, Studio & Profile
@@ -111,13 +112,11 @@ export component MainWindow inherits Window {
     in-out property <bool> wizard_test_ok: false;
     in-out property <string> wizard_test_msg: "";
     in-out property <string> wizard_ssh_key: "";
-    in-out property <string> vps_ssh_host: "";
-    in-out property <string> vps_ssh_key: "";
     in-out property <string> display_mode: "borderless";
     in-out property <string> window_resolution: "auto";
 
     in-out property <string> clock_text: "--:--";
-    in-out property <string> live_subtitle: "Oracle-VPS & Localhost";
+    in-out property <string> live_subtitle: "Local PC & Agents";
     in-out property <string> cpu_pill: "CPU 0%";
     in-out property <string> ram_pill: "RAM 0/0 GB";
     in-out property <string> gpu_pill: "GPU N/A";
@@ -127,7 +126,6 @@ export component MainWindow inherits Window {
     in-out property <string> gpu_vram_text: "0 / 0 MB";
     in-out property <string> net_detail: "RX 0 KB/s  •  TX 0 KB/s";
     in-out property <string> monitor_info: "Detecting monitors...";
-    in-out property <string> vps_status: "Oracle VPS: set [vps].ssh_host in data/config.toml";
     in-out property <string> assets_status: "Assets: 0 images loaded";
     in-out property <string> sort_mode: "cpu";
     in-out property <string> task_action_status: "";
@@ -136,9 +134,9 @@ export component MainWindow inherits Window {
     // Study Timer & In-App Audio
     in-out property <bool> study_has_bg: false;
     in-out property <image> study_bg;
-    in-out property <bool> study_has_gif: false;
-    in-out property <[image]> study_gif_frames: [];
-    in-out property <int> study_gif_idx: 0;
+    in-out property <bool> study_has_loop: false;
+    in-out property <[image]> study_loop_frames: [];
+    in-out property <int> study_loop_idx: 0;
     in-out property <string> study_theme_name: "Study Room";
     in-out property <string> study_time_text: "00:00:00";
     in-out property <string> study_mode: "stopwatch";
@@ -220,7 +218,7 @@ export component MainWindow inherits Window {
     in-out property <string> user_initial: "Y";
     in-out property <bool> has_user_avatar: false;
     in-out property <image> user_avatar;
-    in-out property <string> chat_context_hint: "Live PC & VPS overview attached";
+    in-out property <string> chat_context_hint: "Live PC overview attached";
     in-out property <[BotItem]> bots: [];
     in-out property <[BotItem]> top_bots: [];
     in-out property <[BotItem]> bottom_bots: [];
@@ -228,7 +226,7 @@ export component MainWindow inherits Window {
     in-out property <bool> can_add_agent: true;
     in-out property <[PackRow]> pack_rows: [];
     in-out property <[AgentCardItem]> agent_cards: [];
-    in-out property <[LogEntry]> log_entries: [];
+
     in-out property <[ProcessItem]> processes: [];
     in-out property <[ChatMsg]> chat_messages: [];
 
@@ -237,9 +235,11 @@ export component MainWindow inherits Window {
     callback toggle_startup();
     callback toggle_pin_awake();
     callback snap_top_monitor();
-    callback poll_vps_now();
+
     callback reload_assets();
-    callback set_log_filter(string);
+    callback set_chat_history_query(string);
+    callback open_chat_history(string);
+    callback delete_chat_history(string);
     callback select_bot(int);
     callback send_chat(string);
     callback set_sort_mode(string);
@@ -260,7 +260,6 @@ export component MainWindow inherits Window {
     callback wizard_browse_key();
     callback wizard_test(ConnectionDraft);
     callback wizard_create(ConnectionDraft);
-    callback save_vps_config(string, string);
     callback skip_splash();
     callback replay_splash();
     callback set_display_settings(string, string);
@@ -381,11 +380,40 @@ export component MainWindow inherits Window {
         }
     }
 
+    // Full-window Timer backdrop. It sits above the keyboard focus scope (so
+    // the Timer controls receive pointer input first) and below the app header
+    // (so the artwork reaches every edge and the floating header stays on top).
+    // The 70px inset is the 12px window padding plus the 58px header height.
+    if root.active_view == 5 : StudyView {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        top_inset: 12px + 58px;
+        is_night: root.is_night;
+        has_bg: root.study_has_bg; bg_image: root.study_bg; theme_name: root.study_theme_name;
+        has_loop: root.study_has_loop; loop_frames: root.study_loop_frames;
+        loop_idx <=> root.study_loop_idx;
+        time_text: root.study_time_text; mode: root.study_mode; mode_label: root.study_mode_label;
+        running: root.study_running; custom_mins: root.study_custom_mins; subject: root.study_subject;
+        today_text: root.study_today_text; streak_text: root.study_streak_text; week_text: root.study_week_text;
+        audio_status: root.audio_status_text; audio_playing: root.audio_playing;
+        audio_volume_pct: root.audio_volume_pct; ambient_volume_pct: root.audio_ambient_volume_pct;
+        audio_loop: root.audio_loop; music_tracks: root.music_tracks; ambient_tracks: root.ambient_tracks;
+        set_mode(m) => { root.study_set_mode(m); } adjust_custom(d) => { root.study_adjust_custom(d); }
+        toggle_run => { root.study_toggle_run(); } reset_timer => { root.study_reset(); }
+        save_session => { root.study_save_session(); } set_subject(s) => { root.study_set_subject(s); }
+        cycle_theme(d) => { root.study_cycle_theme(d); } play_track(id) => { root.audio_play_track(id); }
+        toggle_audio_pause => { root.audio_toggle_pause(); } stop_audio => { root.audio_stop(); }
+        adjust_volume(d) => { root.audio_adjust_volume(d); }
+        adjust_ambient_volume(d) => { root.audio_adjust_ambient_volume(d); }
+        toggle_loop => { root.audio_toggle_loop(); }
+        add_stream(t, u) => { root.audio_add_stream(t, u); }
+        reload_music => { root.audio_reload_music(); }
+    }
+
     VerticalLayout {
         padding: 12px; spacing: 10px;
 
         TopBar {
-            is_night: root.is_night; sidebar_open: root.sidebar_open; vps_live: root.vps_live;
+            is_night: root.is_night; sidebar_open: root.sidebar_open; server_live: root.server_live;
             active_view: root.active_view; live_subtitle: root.live_subtitle;
             toggle_sidebar => { root.sidebar_open = !root.sidebar_open; }
             select_view(v) => { root.active_view = v; root.sidebar_open = false; }
@@ -421,7 +449,7 @@ export component MainWindow inherits Window {
                         HorizontalLayout {
                             alignment: center;
                             Rectangle {
-                                height: 46px; border-radius: 23px; background: root.accent_col;
+                                height: 46px; border-radius: 23px; background: #D98A4E;
                                 TouchArea {
                                     mouse-cursor: pointer;
                                     clicked => {
@@ -433,7 +461,7 @@ export component MainWindow inherits Window {
                                     padding-left: 26px; padding-right: 26px;
                                     Text {
                                         text: "+ Create Your First AI Agent (Groq)";
-                                        font-size: 14px; font-weight: 700; color: #FFFFFF;
+                                        font-size: 14px; font-weight: 700; color: #3A2A1C;
                                         vertical-alignment: center;
                                     }
                                 }
@@ -538,11 +566,12 @@ export component MainWindow inherits Window {
             open_create_agent => { root.onboarding_key = root.ai_groq_key; root.onboarding_error = ""; root.onboarding_open = true; }
         }
 
-        if root.active_view == 2 : LogsView {
-            vertical-stretch: 1; is_night: root.is_night; log_filter: root.log_filter;
-            vps_status: root.vps_status; log_entries: root.log_entries;
-            set_log_filter(f) => { root.log_filter = f; root.set_log_filter(f); }
-            poll_vps_now => { root.poll_vps_now(); }
+        if root.active_view == 2 : ChatHistoryView {
+            vertical-stretch: 1; is_night: root.is_night;
+            query <=> root.chat_history_query; items: root.chat_history;
+            set_query(q) => { root.chat_history_query = q; root.set_chat_history_query(q); }
+            open_conversation(id) => { root.open_chat_history(id); }
+            delete_conversation(id) => { root.delete_chat_history(id); }
         }
 
         if root.active_view == 3 : TaskManagerView {
@@ -557,7 +586,7 @@ export component MainWindow inherits Window {
         if root.active_view == 4 : SettingsView {
             vertical-stretch: 1; is_night: root.is_night; active_tab <=> root.settings_tab;
             auto_theme: root.auto_theme; start_at_login: root.start_at_login; pin_awake: root.pin_awake;
-            monitor_info: root.monitor_info; vps_status: root.vps_status; assets_status: root.assets_status;
+            monitor_info: root.monitor_info; assets_status: root.assets_status;
             agent_count: root.agent_count; can_add_agent: root.can_add_agent; pack_rows: root.pack_rows;
             studio_agent_idx: root.studio_agent_idx; studio_agent_id: root.studio_agent_id;
             studio_agent_name <=> root.studio_agent_name; studio_agent_room <=> root.studio_agent_room;
@@ -572,11 +601,10 @@ export component MainWindow inherits Window {
             user_avatar_options: root.user_avatar_options; profile_status: root.profile_status;
             ai_provider <=> root.ai_provider; ai_groq_key <=> root.ai_groq_key; ai_groq_model <=> root.ai_groq_model;
             ai_ollama_url <=> root.ai_ollama_url; ai_ollama_model <=> root.ai_ollama_model; ai_status: root.ai_status;
-            vps_ssh_host <=> root.vps_ssh_host; vps_ssh_key <=> root.vps_ssh_key;
             display_mode <=> root.display_mode; window_resolution <=> root.window_resolution;
             toggle_auto_theme => { root.toggle_auto_theme(); } toggle_startup => { root.toggle_startup(); }
             toggle_pin_awake => { root.toggle_pin_awake(); } snap_top_monitor => { root.snap_top_monitor(); }
-            poll_vps_now => { root.poll_vps_now(); } reload_assets => { root.reload_assets(); }
+            reload_assets => { root.reload_assets(); }
             studio_select_agent(i) => { root.studio_select_agent(i); }
             studio_set_pack(p) => { root.studio_set_pack(p); }
             studio_rename_agent(n, r) => { root.studio_rename_agent(n, r); }
@@ -587,34 +615,10 @@ export component MainWindow inherits Window {
             select_user_avatar(f) => { root.select_user_avatar(f); }
             import_user_avatar => { root.import_user_avatar(); }
             save_ai_config(pr, k, gm, u, om) => { root.save_ai_config(pr, k, gm, u, om); }
-            save_vps_config(h, k) => { root.save_vps_config(h, k); }
             open_wizard => { root.wizard_test_msg = ""; root.wizard_open = true; }
             open_create_agent => { root.onboarding_key = root.ai_groq_key; root.onboarding_error = ""; root.onboarding_open = true; }
             replay_splash => { root.replay_splash(); }
             set_display_settings(m, r) => { root.set_display_settings(m, r); }
-        }
-
-        if root.active_view == 5 : StudyView {
-            vertical-stretch: 1; is_night: root.is_night;
-            has_bg: root.study_has_bg; bg_image: root.study_bg; theme_name: root.study_theme_name;
-            has_gif: root.study_has_gif; gif_frames: root.study_gif_frames;
-            gif_idx <=> root.study_gif_idx;
-            time_text: root.study_time_text; mode: root.study_mode; mode_label: root.study_mode_label;
-            running: root.study_running; custom_mins: root.study_custom_mins; subject: root.study_subject;
-            today_text: root.study_today_text; streak_text: root.study_streak_text; week_text: root.study_week_text;
-            audio_status: root.audio_status_text; audio_playing: root.audio_playing;
-            audio_volume_pct: root.audio_volume_pct; ambient_volume_pct: root.audio_ambient_volume_pct;
-            audio_loop: root.audio_loop; music_tracks: root.music_tracks; ambient_tracks: root.ambient_tracks;
-            set_mode(m) => { root.study_set_mode(m); } adjust_custom(d) => { root.study_adjust_custom(d); }
-            toggle_run => { root.study_toggle_run(); } reset_timer => { root.study_reset(); }
-            save_session => { root.study_save_session(); } set_subject(s) => { root.study_set_subject(s); }
-            cycle_theme(d) => { root.study_cycle_theme(d); } play_track(id) => { root.audio_play_track(id); }
-            toggle_audio_pause => { root.audio_toggle_pause(); } stop_audio => { root.audio_stop(); }
-            adjust_volume(d) => { root.audio_adjust_volume(d); }
-            adjust_ambient_volume(d) => { root.audio_adjust_ambient_volume(d); }
-            toggle_loop => { root.audio_toggle_loop(); }
-            add_stream(t, u) => { root.audio_add_stream(t, u); }
-            reload_music => { root.audio_reload_music(); }
         }
 
         if root.active_view == 6 : CalendarView {
@@ -725,7 +729,6 @@ export component MainWindow inherits Window {
     }
     if root.onboarding_open : OnboardingModal {
         x: 0px; y: 0px; width: root.width; height: root.height;
-        is_night: root.is_night;
         can_add_agent: root.can_add_agent;
         verifying: root.onboarding_verifying;
         error_text: root.onboarding_error;
@@ -750,7 +753,6 @@ export component MainWindow inherits Window {
     // Mandatory 2-Step Welcome Gate (runs before workspace until Profile + First AI are set)
     if !root.onboarding_complete : WelcomeGate {
         x: 0px; y: 0px; width: root.width; height: root.height;
-        is_night: root.is_night;
         has_app_icon: root.has_app_icon;
         app_icon: root.app_icon;
         user_name <=> root.user_name;

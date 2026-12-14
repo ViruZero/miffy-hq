@@ -5,9 +5,12 @@ export component StudyView inherits Rectangle {
     in property <bool> is_night: false;
     in property <bool> has_bg: false;
     in property <image> bg_image;
-    in property <bool> has_gif: false;
-    in property <[image]> gif_frames: [];
+    in property <bool> has_loop: false;
+    in property <[image]> loop_frames: [];
     in property <string> theme_name: "Study Room";
+    // The app header floats at the top. The artwork still fills the whole
+    // window behind it; only this view's controls start below the header.
+    in property <length> top_inset: 0px;
     in property <string> time_text: "00:00:00";
     in property <string> mode: "stopwatch";
     in property <string> mode_label: "Default";
@@ -45,37 +48,39 @@ export component StudyView inherits Rectangle {
     private property <bool> show_customize: false;
     private property <bool> show_audio: false;
     private property <string> subject_draft: "General Focus";
-    in-out property <int> gif_idx: 0;
-    private property <bool> gif_visible: root.has_gif && root.gif_frames.length > 0;
-    private property <bool> gif_ready: root.gif_visible && root.gif_frames.length > 1;
+    in-out property <int> loop_idx: 0;
+    private property <bool> loop_visible: root.has_loop && root.loop_frames.length > 0;
+    private property <bool> loop_ready: root.loop_visible && root.loop_frames.length > 1;
 
     init => { root.subject_draft = root.subject; }
     changed subject => { root.subject_draft = root.subject; }
 
-    border-radius: 14px;
+    // Full-bleed storybook backdrop: no inner frame, no rounded corners and
+    // no letterbox bands. The study loop is the Timer viewport itself.
+    border-radius: 0px;
     background: #2B2118;
-    border-width: 1px;
-    border-color: root.is_night ? #2C3852 : #D4C3AC;
+    border-width: 0px;
+    border-color: transparent;
     clip: true;
 
-    if root.gif_visible : Image {
+    if root.loop_visible : Image {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
-        source: root.gif_frames[Math.mod(root.gif_idx, root.gif_frames.length)];
+        source: root.loop_frames[Math.mod(root.loop_idx, root.loop_frames.length)];
         image-fit: cover;
     }
-    if !root.gif_visible && root.has_bg : Image {
+    if !root.loop_visible && root.has_bg : Image {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
         source: root.bg_image; image-fit: cover;
     }
 
-    // The timer only exists while this tab is mounted, so the GIF pauses
-    // completely when the user switches away.
+    // 96 HD frames sampled at 12 FPS. The timer only exists while this tab is
+    // mounted, so the loop pauses completely when the user switches away.
     Timer {
-        interval: 65ms;
-        running: root.gif_ready;
+        interval: 83ms;
+        running: root.loop_ready;
         triggered => {
-            if root.gif_frames.length > 0 {
-                root.gif_idx = Math.mod(root.gif_idx + 1, root.gif_frames.length);
+            if root.loop_frames.length > 0 {
+                root.loop_idx = Math.mod(root.loop_idx + 1, root.loop_frames.length);
             }
         }
     }
@@ -86,9 +91,10 @@ export component StudyView inherits Rectangle {
     }
 
     Flickable {
+        y: root.top_inset;
         width: 100%;
-        height: 100%;
-        content-height: Math.max(study_col.preferred-height + 36px, parent.height);
+        height: parent.height - root.top_inset;
+        content-height: Math.max(study_col.preferred-height + 36px, parent.height - root.top_inset);
         study_col := VerticalLayout {
         x: 0px; y: 0px; width: parent.width;
         height: Math.max(self.preferred-height, parent.height);
@@ -146,15 +152,15 @@ export component StudyView inherits Rectangle {
             }
 
             // The Miffy loop owns the scene. The room switcher returns only
-            // when the GIF is missing, so it never looks like a dead control.
+            // when the loop is missing, so it never looks like a dead control.
             Rectangle {
                 height: 36px; y: 4px; border-radius: 10px;
                 background: #FFF7E8D9; border-width: 1px; border-color: #DCC7A9;
-                if root.gif_visible : HorizontalLayout {
+                if root.loop_visible : HorizontalLayout {
                     padding-left: 12px; padding-right: 12px;
                     Text { text: "Miffy Study"; font-size: 11px; font-weight: 700; color: #5B4636; vertical-alignment: center; }
                 }
-                if !root.gif_visible : HorizontalLayout {
+                if !root.loop_visible : HorizontalLayout {
                     padding-left: 8px; padding-right: 8px; spacing: 8px;
                     Rectangle {
                         width: 24px; height: 24px; y: 6px; border-radius: 6px; background: #EAD8BD;
@@ -255,36 +261,47 @@ export component StudyView inherits Rectangle {
         }
 
         // BOTTOM ACTION PILLS
+        // Root cause of the old top-edge drift: the inner HorizontalLayout had
+        // no height and no vertical padding, so Slint gave it its 42px preferred
+        // height inside a 58px pill and placed it at y=0. The colored pills sat
+        // against the top while the blank pill space stayed below them. Now the
+        // content box is exactly 8 + 36 + 8 = 52px tall, so there is zero free
+        // vertical space for any button to drift into. All four pills use the
+        // same 36px height, the same padding, and centered text.
         HorizontalLayout {
             alignment: center;
 
             Rectangle {
-                width: 584px; height: 58px; border-radius: 29px;
-                background: #FFF7E8C0; border-width: 1px; border-color: #E4D2B8;
+                width: 576px; height: 52px; border-radius: 26px;
+                background: #FFF7E8E6; border-width: 1px; border-color: #E4D2B8;
 
                 HorizontalLayout {
-                    padding-left: 8px; padding-right: 8px;
+                    width: parent.width;
+                    height: parent.height;
+                    padding-top: 8px; padding-bottom: 8px;
+                    padding-left: 10px; padding-right: 10px;
                     spacing: 12px;
                     alignment: center;
 
                     Rectangle {
-                        width: 122px; height: 42px; border-radius: 21px;
+                        width: 123px; height: 36px; border-radius: 18px;
                         background: root.running ? #D4915B : #7E9C7A;
                         TouchArea { clicked => { root.toggle_run(); } }
                         Text { text: root.running ? "PAUSE" : "START"; font-size: 13px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
                     }
                     Rectangle {
-                        width: 114px; height: 42px; border-radius: 21px; background: #B08968;
+                        width: 115px; height: 36px; border-radius: 18px; background: #B08968;
                         TouchArea { clicked => { root.reset_timer(); } }
                         Text { text: "RESET"; font-size: 13px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
                     }
                     Rectangle {
-                        width: 146px; height: 42px; border-radius: 21px; background: #C97C7C;
+                        width: 147px; height: 36px; border-radius: 18px; background: #C97C7C;
                         TouchArea { clicked => { root.save_session(); } }
                         Text { text: "SAVE SESSION"; font-size: 13px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
                     }
                     Rectangle {
-                        width: 134px; height: 42px; border-radius: 21px; background: #FFF8EC;
+                        width: 135px; height: 36px; border-radius: 18px;
+                        background: #EAD8BD; border-width: 1px; border-color: #D8C3A5;
                         TouchArea { clicked => { root.show_customize = true; } }
                         Text { text: "MODES"; font-size: 13px; font-weight: 700; color: #5B4636; horizontal-alignment: center; vertical-alignment: center; }
                     }

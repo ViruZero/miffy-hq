@@ -25,7 +25,10 @@ export struct AgentCardItem {
     has_sprite: bool, sprite: image,
 }
 
-export struct LogEntry { source: string, level: string, message: string }
+export struct ChatHistoryItem {
+    bot_id: string, bot_name: string, title: string, preview: string,
+    updated_label: string, message_count: int, is_available: bool,
+}
 
 export struct ProcessItem {
     pid_num: int, pid: string, name: string, cpu: string, mem: string, is_protected: bool,

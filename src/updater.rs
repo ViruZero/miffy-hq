@@ -9,18 +9,26 @@
 //! `assets/.asset_version` does not match this binary, the same window fetches
 //! and installs the asset bundle before the splash starts. Every asset write is
 //! confined to `assets/`; staging and backup folders sit next to it.
+//!
+//! The updater also repairs the Inno Setup install itself. `.installer_version`
+//! is written by the installer. When it is missing or older than this binary,
+//! the updater downloads the versioned setup and runs it silently in place, then
+//! exits so Inno can replace the exe, assets, and uninstaller without locks.
 
 use serde_json::Value;
 use slint::{ComponentHandle, PhysicalPosition, Timer, TimerMode};
+use std::cell::Cell;
 use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use zip::read::ZipFile;
 use zip::ZipArchive;
 
+use crate::crayon_fill::WaxFill;
 use crate::UpdaterWindow;
 
 const GITHUB_OWNER: &str = "ViruZero";
@@ -28,9 +36,15 @@ const GITHUB_REPO: &str = "miffy-hq";
 const UPDATE_ASSET: &str = "miffy-hq.exe";
 const ASSET_BUNDLE: &str = "miffy-hq-assets.zip";
 const ASSET_VERSION_FILE: &str = ".asset_version";
+const INSTALLER_VERSION_FILE: &str = ".installer_version";
 const ASSETS_DIR: &str = "assets";
 const STAGING_DIR: &str = "assets_staging";
 const OLD_ASSETS_DIR: &str = "assets_old";
+const SETUP_ASSET_PREFIX: &str = "Miffy-HQ-Setup-v";
+const SILENT_SETUP_MARKER: &str = "miffy-hq-silent-setup.attempt";
+// A failed setup must not download itself again on every launch. Keep the
+// marker long enough to cover a slow download and a first relaunch.
+const SILENT_SETUP_GUARD: Duration = Duration::from_secs(60 * 60);
 // These folders accept user-created content. A bundle update overwrites the
 // files it ships, but keeps custom files that are not in the new bundle.
 const USER_ASSET_DIRS: &[&str] = &["music", "avatars", "packs", "study"];
@@ -45,9 +59,17 @@ const DOWNLOAD_READ_TIMEOUT: Duration = Duration::from_secs(120);
 // The asset bridge may need two metadata requests (exact tag, then latest),
 // so the give-up window covers both 2.2-second deadlines plus overhead.
 const CHECK_WINDOW: Duration = Duration::from_secs(6);
-const UI_TICK: Duration = Duration::from_millis(40);
+const UI_TICK: Duration = Duration::from_millis(16);
 const FALLBACK_PAUSE: Duration = Duration::from_millis(800);
 const INSTALLING_PAUSE: Duration = Duration::from_millis(350);
+// A quick, up-to-date launch still gets one full crayon sweep (0.95 s plus a
+// short settle hold) before Miffy HQ opens. Real downloads ease normally.
+const SWEEP_SECS: f32 = 0.95;
+const SETTLE_HOLD: Duration = Duration::from_millis(200);
+const FAST_SETTLE: Duration = Duration::from_millis(70);
+// Lively back-and-forth scribble: one pass every ~320 ms.
+const SCRIBBLE_HZ: f32 = 3.1;
+const SCRIBBLE_TAU: f32 = 0.05;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
@@ -78,7 +100,9 @@ impl UiState {
             detail: "Peeking into the rabbit hole for new features...".into(),
             subdetail: "Connecting to Miffy HQ servers...".into(),
             size_text: String::new(),
-            progress: 0.2,
+            // A fresh launch starts at 0%, so a quick up-to-date check can give
+            // the user a real 0 -> 100 crayon sweep.
+            progress: 0.0,
             show_size: false,
             show_skip: true,
         }
@@ -250,21 +274,162 @@ fn write_asset_version(dir: &Path, version: &str) -> Result<(), String> {
         .map_err(|err| format!("Cannot write the asset version ({err})."))
 }
 
+/// Folder that holds `miffy-hq.exe`. This is also the Inno install folder.
+pub fn install_dir() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// True only for an Inno Setup install. A dev or portable copy has no
+/// uninstaller, so it must never start a setup over its own folder.
+fn is_installed_copy(install_path: &Path) -> bool {
+    install_path.join("unins000.exe").is_file()
+}
+
+fn installer_version(install_dir: &Path) -> Option<String> {
+    fs::read_to_string(install_dir.join(INSTALLER_VERSION_FILE))
+        .ok()
+        .map(|raw| normalize_version(raw.trim()))
+        .filter(|version| !version.is_empty())
+}
+
+/// True when the installed uninstaller is older than the given version. A
+/// missing or unreadable stamp counts as old, which bridges v0.1.0 installs.
+fn installer_version_outdated(install_dir: &Path, current: &str) -> bool {
+    match (
+        installer_version(install_dir).and_then(|version| parse_version(&version)),
+        parse_version(current),
+    ) {
+        (Some(installed), Some(current)) => installed < current,
+        _ => true,
+    }
+}
+
+/// True only when the stamp equals the given version. A newer stamp is not a
+/// success for this binary, so it must not clear the setup-attempt guard.
+fn installer_version_matches(install_dir: &Path, version: &str) -> bool {
+    match (
+        installer_version(install_dir).and_then(|stamp| parse_version(&stamp)),
+        parse_version(version),
+    ) {
+        (Some(stamp), Some(expected)) => stamp == expected,
+        _ => false,
+    }
+}
+
+/// True when the installed Inno Setup uninstaller is not older than this binary.
+pub fn installer_matches_version(install_dir: &Path) -> bool {
+    !installer_version_outdated(install_dir, CURRENT_VERSION)
+}
+
+fn silent_setup_marker_path() -> PathBuf {
+    std::env::temp_dir().join(SILENT_SETUP_MARKER)
+}
+
+fn silent_setup_attempt_is_recent() -> bool {
+    let path = silent_setup_marker_path();
+    let Ok(metadata) = fs::metadata(&path) else {
+        return false;
+    };
+    let recent = metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.elapsed().ok())
+        .map(|age| age < SILENT_SETUP_GUARD)
+        .unwrap_or(false);
+    if !recent {
+        let _ = fs::remove_file(&path);
+    }
+    recent
+}
+
+fn mark_silent_setup_attempt(version: &str) {
+    let _ = fs::write(silent_setup_marker_path(), normalize_version(version));
+}
+
+pub fn clear_silent_setup_marker() {
+    let _ = fs::remove_file(silent_setup_marker_path());
+}
+
+/// Clear a failed-attempt guard only when this binary's exact installer stamp
+/// is on disk. A stamp that moved ahead of the exe must keep the guard.
+pub fn clear_silent_setup_marker_if_current(install_dir: &Path) {
+    if installer_version_matches(install_dir, CURRENT_VERSION) {
+        clear_silent_setup_marker();
+    }
+}
+
+fn setup_asset_name(version: &str) -> String {
+    format!("{SETUP_ASSET_PREFIX}{}.exe", normalize_version(version))
+}
+
+fn silent_setup_args(install_dir: &Path) -> Vec<String> {
+    vec![
+        "/VERYSILENT".to_string(),
+        "/SUPPRESSMSGBOXES".to_string(),
+        "/NORESTART".to_string(),
+        "/SP-".to_string(),
+        "/CLOSEAPPLICATIONS".to_string(),
+        format!("/DIR={}", install_dir.display()),
+    ]
+}
+
+/// Remove setup downloads left by an earlier run. A running setup keeps its
+/// own file locked, so a failed delete is fine.
+fn cleanup_old_setup_downloads() {
+    let Ok(entries) = fs::read_dir(std::env::temp_dir()) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy().to_ascii_lowercase();
+        if !name.starts_with("miffy-hq-setup-") || !name.ends_with(".exe") {
+            continue;
+        }
+        let stale = entry
+            .metadata()
+            .ok()
+            .and_then(|metadata| metadata.modified().ok())
+            .and_then(|time| time.elapsed().ok())
+            .map(|age| age > Duration::from_secs(60 * 60))
+            .unwrap_or(false);
+        if stale {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+}
+
 /// Show the framed updater and run its event loop. Returns the still-visible
 /// window so the caller can keep it on screen while the main window loads.
 /// The caller hides it immediately before showing the splash. If an update was
 /// installed, this function spawns the new process and exits instead.
 pub fn run_prelaunch(mode: UpdateMode) -> Result<UpdaterWindow, String> {
+    cleanup_old_setup_downloads();
     let window = UpdaterWindow::new().map_err(|err| format!("cannot create updater window: {err}"))?;
     window.set_version_text(format!("Miffy HQ v{CURRENT_VERSION} • Auto-updater").into());
 
     let shared = Shared::new();
+    let skipped = Rc::new(Cell::new(false));
     {
         let shared = shared.clone();
+        let skipped = skipped.clone();
         window.on_skip(move || {
+            skipped.set(true);
             shared.request_cancel();
         });
     }
+
+    let wax = WaxFill::new();
+
+    // Place the resting crayon before the window appears, so its first frame
+    // never shows the sprite at the top-left corner.
+    let resting = wax.frame(0.0, 0.0, 0.0);
+    window.set_fill_image(resting.image);
+    window.set_crayon_dx(resting.tip_dx);
+    window.set_crayon_dy(resting.tip_dy);
+    window.set_speck_alpha(resting.specks);
 
     window.show().map_err(|err| format!("cannot show updater window: {err}"))?;
     center(&window);
@@ -273,7 +438,16 @@ pub fn run_prelaunch(mode: UpdateMode) -> Result<UpdaterWindow, String> {
     {
         let weak = window.as_weak();
         let shared = shared.clone();
+        let skipped = skipped.clone();
         let started = Instant::now();
+        let mut display_progress = 0.0f32;
+        let mut scribble_phase = 0.0f32;
+        let mut scribble_energy = 0.0f32;
+        // One presentation sweep for a quick launch. It starts on the final
+        // phase and can outlive the worker's short pause.
+        let mut sweep: Option<(Instant, f32)> = None;
+        let mut settled_at: Option<Instant> = None;
+        let mut last_tick = Instant::now();
         timer.start(TimerMode::Repeated, UI_TICK, move || {
             let Some(ui) = weak.upgrade() else { return };
 
@@ -285,16 +459,77 @@ pub fn run_prelaunch(mode: UpdateMode) -> Result<UpdaterWindow, String> {
             }
 
             let state = shared.snapshot();
+            let now = Instant::now();
+            let dt = now
+                .duration_since(last_tick)
+                .as_secs_f32()
+                .clamp(0.001, 0.12);
+            last_tick = now;
+            let target = state.progress.clamp(0.0, 1.0);
+            let quick_exit = skipped.get();
+
+            if sweep.is_none()
+                && display_progress < 1.0
+                && (state.phase == Phase::Starting || quick_exit)
+            {
+                sweep = Some((now, display_progress));
+            }
+
+            if target < display_progress - 0.01 && sweep.is_none() {
+                // A new phase resets the bar. Empty it at once so it does not
+                // look like the download is running backwards.
+                display_progress = target;
+            } else if let Some((at, from)) = sweep {
+                // Smoothstep over ~0.95 s, so even an instant up-to-date check
+                // still lets the user watch the crayon color the whole bar.
+                let secs = if quick_exit { 0.16 } else { SWEEP_SECS };
+                let t = (at.elapsed().as_secs_f32() / secs).clamp(0.0, 1.0);
+                let eased = from + (1.0 - from) * ease_in_out(t);
+                display_progress = display_progress.max(eased);
+                if t >= 1.0 {
+                    display_progress = 1.0;
+                }
+            } else {
+                // Smooth the visible bar toward the real value. A 0.105 s time
+                // constant reaches the target in about half a second.
+                display_progress +=
+                    (target - display_progress) * (1.0 - (-dt / 0.105).exp());
+                if (target - display_progress).abs() < 0.002 {
+                    display_progress = target;
+                }
+            }
+            // The crayon scribbles while wax is going down, then eases to its
+            // resting pose at 100%. The phase stops with the energy.
+            let active = display_progress > 0.0 && display_progress < 1.0;
+            let wanted_energy = if active { 1.0 } else { 0.0 };
+            scribble_energy +=
+                (wanted_energy - scribble_energy) * (1.0 - (-dt / SCRIBBLE_TAU).exp());
+            if active {
+                scribble_phase = (scribble_phase + dt * SCRIBBLE_HZ).fract();
+            } else if scribble_energy < 0.004 {
+                scribble_energy = 0.0;
+            }
+
+            let frame = wax.frame(display_progress, scribble_phase, scribble_energy);
+            ui.set_fill_image(frame.image);
+            ui.set_crayon_dx(frame.tip_dx);
+            ui.set_crayon_dy(frame.tip_dy);
+            ui.set_speck_alpha(frame.specks);
+
             ui.set_status_text(state.status.into());
             ui.set_detail_text(state.detail.into());
             ui.set_subdetail_text(state.subdetail.into());
             ui.set_size_text(state.size_text.into());
-            ui.set_progress(state.progress);
             ui.set_show_size(state.show_size);
             ui.set_show_skip(state.show_skip);
 
-            if shared.done.load(Ordering::SeqCst) {
-                let _ = slint::quit_event_loop();
+            // Hold the finished bar for a moment so the crayon visibly settles.
+            if shared.done.load(Ordering::SeqCst) && display_progress >= 1.0 {
+                let at = *settled_at.get_or_insert(now);
+                let hold = if quick_exit { FAST_SETTLE } else { SETTLE_HOLD };
+                if at.elapsed() >= hold {
+                    let _ = slint::quit_event_loop();
+                }
             }
         });
     }
@@ -306,6 +541,12 @@ pub fn run_prelaunch(mode: UpdateMode) -> Result<UpdaterWindow, String> {
     shared.cancel.store(true, Ordering::SeqCst);
     loop_result.map_err(|err| format!("updater event loop: {err}"))?;
     Ok(window)
+}
+
+/// Smoothstep, used for the one-second launch sweep.
+fn ease_in_out(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
 fn spawn_worker(shared: Arc<Shared>, mode: UpdateMode) {
@@ -373,6 +614,15 @@ fn run_normal_update(shared: &Shared) -> Result<WorkerOutcome, String> {
         )));
     }
 
+    // A newer release with a setup, or an old uninstaller for this version,
+    // gets a full silent install. The setup replaces the exe, assets, and
+    // uninstaller together, so there is no second binary swap afterwards.
+    let install_path = install_dir();
+    attempt_installer_upgrade(shared, &release, &install_path)?;
+    if shared.cancel.load(Ordering::SeqCst) {
+        return Err("Update cancelled.".to_string());
+    }
+
     let assets_current = asset_version(Path::new(ASSETS_DIR)).as_deref()
         == Some(release.version.as_str());
     let newer = is_newer(&release.tag, CURRENT_VERSION);
@@ -424,15 +674,31 @@ fn run_asset_catch_up(shared: &Shared) -> Result<WorkerOutcome, String> {
         return Err("Update cancelled.".to_string());
     }
 
-    if assets_match_version(Path::new(ASSETS_DIR)) {
-        return Ok(WorkerOutcome::Launch(
-            "Storybook assets are up to date.".to_string(),
-        ));
+    // This path runs after an exe-only update, including the v0.1.0 bridge.
+    // Finish the uninstaller upgrade before the asset check so a setup can
+    // replace both the assets and the uninstaller in one pass.
+    let install_path = install_dir();
+    let assets_ready = assets_match_version(Path::new(ASSETS_DIR));
+    let installer_ready = installer_matches_version(&install_path);
+    if assets_ready && installer_ready {
+        clear_silent_setup_marker_if_current(&install_path);
+        return Ok(WorkerOutcome::Launch(format!(
+            "Miffy HQ v{CURRENT_VERSION} is up to date."
+        )));
     }
 
     let release = fetch_release_for_current()?;
     if shared.cancel.load(Ordering::SeqCst) {
         return Err("Update cancelled.".to_string());
+    }
+    if !installer_ready {
+        attempt_installer_upgrade(shared, &release, &install_path)?;
+    }
+
+    if assets_match_version(Path::new(ASSETS_DIR)) {
+        return Ok(WorkerOutcome::Launch(
+            "Storybook assets are up to date.".to_string(),
+        ));
     }
     let asset = release.asset(ASSET_BUNDLE).ok_or_else(|| {
         "This release has no storybook asset bundle yet. Starting Miffy HQ...".to_string()
@@ -540,6 +806,105 @@ fn pick_asset(json: &Value, name: &str, version: &str) -> Option<ReleaseAsset> {
 #[cfg(test)]
 fn pick_binary_asset(json: &Value, version: &str) -> Option<ReleaseAsset> {
     pick_asset(json, UPDATE_ASSET, version)
+}
+
+enum SetupOutcome {
+    NotNeeded,
+    Failed(String),
+}
+
+fn attempt_installer_upgrade(
+    shared: &Shared,
+    release: &ReleaseInfo,
+    install_path: &Path,
+) -> Result<(), String> {
+    match launch_installer_setup(shared, release, install_path) {
+        SetupOutcome::NotNeeded => Ok(()),
+        SetupOutcome::Failed(err) => {
+            if shared.cancel.load(Ordering::SeqCst) {
+                Err(err)
+            } else {
+                eprintln!("[updater] installer upgrade skipped: {err}");
+                Ok(())
+            }
+        }
+    }
+}
+
+/// Download and start the versioned Inno Setup installer. On success this
+/// process exits so Setup can replace the running exe, assets, and uninstaller.
+fn launch_installer_setup(
+    shared: &Shared,
+    release: &ReleaseInfo,
+    install_path: &Path,
+) -> SetupOutcome {
+    // A release build can run from target\release. Only an Inno install has
+    // unins000.exe, so never run a setup over any other folder.
+    if !is_installed_copy(install_path) {
+        return SetupOutcome::NotNeeded;
+    }
+
+    let Some(setup) = release.asset(&setup_asset_name(&release.version)) else {
+        return SetupOutcome::NotNeeded;
+    };
+    // Never run a setup whose version is already stamped. If the stamp moved
+    // ahead but the exe did not, the binary fallback repairs the exe instead
+    // of downloading the same large setup again on every launch.
+    if !installer_version_outdated(install_path, &release.version) {
+        return SetupOutcome::NotNeeded;
+    }
+
+    // A setup that failed or was cancelled must not download again on every
+    // launch. The binary and asset fallback still runs after this check.
+    if silent_setup_attempt_is_recent() {
+        return SetupOutcome::NotNeeded;
+    }
+
+    mark_silent_setup_attempt(&release.version);
+    shared.set(|state| {
+        *state = UiState::downloading(&release.version, "Miffy HQ installer", setup.size)
+    });
+
+    let temp_path = std::env::temp_dir().join(format!(
+        "miffy-hq-setup-{}.exe",
+        std::process::id()
+    ));
+    let _ = fs::remove_file(&temp_path);
+    let setup_name = setup_asset_name(&release.version);
+    if let Err(err) = download_to_file(&setup, shared, &temp_path, &setup_name, true) {
+        let _ = fs::remove_file(&temp_path);
+        if shared.cancel.load(Ordering::SeqCst) {
+            clear_silent_setup_marker();
+        }
+        return SetupOutcome::Failed(err);
+    }
+
+    if shared.cancel.load(Ordering::SeqCst) {
+        let _ = fs::remove_file(&temp_path);
+        clear_silent_setup_marker();
+        return SetupOutcome::Failed("Update cancelled.".to_string());
+    }
+
+    shared.cancel_allowed.store(false, Ordering::SeqCst);
+    shared.set(|state| *state = UiState::installing(&release.version, setup.size));
+    std::thread::sleep(INSTALLING_PAUSE);
+
+    let mut command = std::process::Command::new(&temp_path);
+    command.args(silent_setup_args(install_path));
+    command.current_dir(install_path);
+    if let Err(err) = command.spawn() {
+        shared.cancel_allowed.store(true, Ordering::SeqCst);
+        let _ = fs::remove_file(&temp_path);
+        return SetupOutcome::Failed(format!(
+            "The installer could not start. Opening Miffy HQ... ({err})"
+        ));
+    }
+
+    // Release every file handle now. Inno replaces miffy-hq.exe, assets, and
+    // unins000.exe, then its [Run] entry opens the new app with
+    // --skip-update-check. The fresh .installer_version stops another setup.
+    shared.done.store(true, Ordering::SeqCst);
+    std::process::exit(0);
 }
 
 enum InstallResult {
@@ -1076,6 +1441,79 @@ mod tests {
             writer.write_all(bytes).unwrap();
         }
         let _ = writer.finish().unwrap();
+    }
+
+    #[test]
+    fn detects_missing_and_old_installer_versions() {
+        let dir = test_dir("installer_version");
+        assert!(installer_version_outdated(&dir, "1.2.3"));
+
+        fs::write(dir.join(INSTALLER_VERSION_FILE), "v1.2.3").unwrap();
+        assert!(!installer_version_outdated(&dir, "1.2.3"));
+
+        fs::write(dir.join(INSTALLER_VERSION_FILE), "1.2.2").unwrap();
+        assert!(installer_version_outdated(&dir, "1.2.3"));
+
+        fs::write(dir.join(INSTALLER_VERSION_FILE), "1.2.4").unwrap();
+        assert!(!installer_version_outdated(&dir, "1.2.3"));
+
+        fs::write(dir.join(INSTALLER_VERSION_FILE), "not a version").unwrap();
+        assert!(installer_version_outdated(&dir, "1.2.3"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn installer_stamp_matches_the_running_version() {
+        let dir = test_dir("installer_current");
+        assert!(!installer_matches_version(&dir));
+        fs::write(dir.join(INSTALLER_VERSION_FILE), CURRENT_VERSION).unwrap();
+        assert!(installer_matches_version(&dir));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn skips_a_setup_already_stamped_at_the_release() {
+        let dir = test_dir("installer_release_stamp");
+        fs::write(dir.join(INSTALLER_VERSION_FILE), "1.2.4").unwrap();
+        assert!(!installer_version_outdated(&dir, "1.2.4"));
+        assert!(!installer_version_outdated(&dir, "1.2.3"));
+        assert!(installer_version_outdated(&dir, "1.2.5"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn clears_the_setup_guard_only_on_an_exact_stamp() {
+        let dir = test_dir("installer_exact_stamp");
+        fs::write(dir.join(INSTALLER_VERSION_FILE), "1.2.4").unwrap();
+        assert!(installer_version_matches(&dir, "1.2.4"));
+        assert!(!installer_version_matches(&dir, "1.2.3"));
+        assert!(!installer_version_matches(&dir, "1.2.5"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn formats_silent_installer_arguments() {
+        let dir = Path::new(r"C:\Users\Test\AppData\Local\Programs\Miffy HQ");
+        assert_eq!(
+            silent_setup_args(dir),
+            vec![
+                "/VERYSILENT".to_string(),
+                "/SUPPRESSMSGBOXES".to_string(),
+                "/NORESTART".to_string(),
+                "/SP-".to_string(),
+                "/CLOSEAPPLICATIONS".to_string(),
+                format!("/DIR={}", dir.display()),
+            ]
+        );
+    }
+
+    #[test]
+    fn names_the_versioned_setup_asset() {
+        assert_eq!(
+            setup_asset_name("v0.1.3"),
+            "Miffy-HQ-Setup-v0.1.3.exe"
+        );
     }
 
     #[test]
