@@ -1511,8 +1511,8 @@ mod tests {
     #[test]
     fn names_the_versioned_setup_asset() {
         assert_eq!(
-            setup_asset_name("v0.1.3"),
-            "Miffy-HQ-Setup-v0.1.3.exe"
+            setup_asset_name("v0.1.4"),
+            "Miffy-HQ-Setup-v0.1.4.exe"
         );
     }
 

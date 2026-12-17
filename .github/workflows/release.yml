@@ -9,6 +9,11 @@ on:
 permissions:
   contents: write
 
+env:
+  # One source for the release-notes heading. The size step writes it and the
+  # refresh step strips it, so both must always match.
+  SIZE_SECTION_TITLE: "## Storage & Download Size"
+
 jobs:
   build-installer:
     name: Build Miffy HQ Setup
@@ -165,7 +170,7 @@ jobs:
           $download = Format-Size $setup.Length
           $installed = Format-Size $installedBytes
           $notes = @(
-            '## Storage & Download Size',
+            $env:SIZE_SECTION_TITLE,
             '',
             "- **Installer download:** $download",
             "- **Installed disk space:** ~$installed",
@@ -197,3 +202,49 @@ jobs:
             dist/miffy-hq.exe
             dist/miffy-hq-assets.zip
           generate_release_notes: true
+
+      # A refreshed tag can reuse an existing release, and the action then keeps
+      # that release's old body. Overwrite the size block explicitly, keep the
+      # generated changelog, and drop any stale size block first.
+      - name: Refresh Storage & Download Size release notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+          SIZE_NOTES: ${{ steps.sizes.outputs.notes }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          $sizes = $env:SIZE_NOTES
+          $body = (gh release view $tag --json body --jq .body) -join "`n"
+          if ($LASTEXITCODE -ne 0) { throw "Could not read the release body for $tag." }
+
+          # Remove an old size block: the heading, its blank line, and the two
+          # bullet lines. Any other text after the block is kept, so a malformed
+          # block can never swallow the generated changelog.
+          $kept = [System.Collections.Generic.List[string]]::new()
+          $inBlock = $false
+          $afterHeading = $false
+          foreach ($line in ($body -split "`r?`n")) {
+            if (-not $inBlock) {
+              if ($line -eq $env:SIZE_SECTION_TITLE) {
+                $inBlock = $true
+                $afterHeading = $true
+              } else {
+                $kept.Add($line)
+              }
+              continue
+            }
+            if ($line.Trim() -eq '' -and $afterHeading) { continue }
+            if ($line.StartsWith('- **')) { $afterHeading = $false; continue }
+            $inBlock = $false
+            if ($line.Trim() -ne '') { $kept.Add($line) }
+          }
+
+          $rest = ($kept -join "`n").Trim()
+          $full = if ($rest) { "$sizes`n$rest`n" } else { "$sizes`n" }
+          $notesPath = Join-Path $env:RUNNER_TEMP 'release-notes.md'
+          Set-Content -Path $notesPath -Value $full -Encoding utf8 -NoNewline
+          gh release edit $tag --notes-file $notesPath
+          if ($LASTEXITCODE -ne 0) { throw "Could not update the release notes for $tag." }
+          Write-Host "Release notes refreshed for $tag"
