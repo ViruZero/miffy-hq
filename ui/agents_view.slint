@@ -41,6 +41,7 @@ export component AgentsView inherits Rectangle {
                     Text { text: "Agents & Connected Bots"; font-size: 17px; font-weight: 700; color: root.text_main; }
                     Text {
                         text: root.agent_cards.length + " active room(s)  •  Local AI agents & remote server monitors";
+                        font-family: Typography.font-body;
                         font-size: Typography.font-sm; color: root.text_sub; overflow: elide;
                     }
                 }
@@ -161,8 +162,8 @@ export component AgentsView inherits Rectangle {
                                 }
                             }
 
-                            Text { text: agent.description; font-size: Typography.font-body; color: root.text_main; wrap: word-wrap; }
-                            Text { text: agent.pipeline_note; font-size: Typography.font-sm; font-weight: 600; color: root.accent; wrap: word-wrap; }
+                            Text { text: agent.description; font-family: Typography.font-body; font-size: Typography.font-body-size; line-height-factor: 1.45; color: root.text_main; wrap: word-wrap; }
+                            Text { text: agent.pipeline_note; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.4; font-weight: 500; color: root.accent; wrap: word-wrap; }
                         }
                     }
                 }

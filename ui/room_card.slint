@@ -252,7 +252,7 @@ export component RoomCard inherits Rectangle {
                 background: root.is_night ? #111827CC : #FAF5EBCC;
                 VerticalLayout {
                     padding-left: 9px; padding-right: 9px; padding-top: 6px; padding-bottom: 6px; spacing: 1px;
-                    Text { text: root.bot.room; font-size: Typography.font-body; font-weight: 700; color: root.is_night ? #F1F5F9 : #3A2E25; overflow: elide; }
+                    Text { text: root.bot.room; font-size: Typography.font-body-size; font-weight: 700; color: root.is_night ? #F1F5F9 : #3A2E25; overflow: elide; }
                     Text { text: root.bot.name + "  •  " + root.bot.role; font-size: Typography.font-sm; color: root.is_night ? #94A3B8 : #6E5D4F; overflow: elide; }
                 }
             }

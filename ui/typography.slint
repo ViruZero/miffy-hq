@@ -1,11 +1,24 @@
 // Shared typography scale for every Miffy HQ view.
-// Rule: no text below 14px anywhere in the app. If a label cannot fit at
-// 14px, remove it instead of shrinking it.
+// Pairing: Plus Jakarta Sans is the UI voice (headings, tabs, buttons, labels,
+// inputs, telemetry and timers). Maitree is the reading voice (prose, helper
+// descriptions, empty states and note bodies). Maitree has no italic cut, so
+// never set font-italic on it.
+// Rule: no text below 14px anywhere in the app, except the sidebar item
+// description (13.5px) so it sits clearly underneath the 16px item title.
 export global Typography {
-    out property <length> font-sm: 14px;      // captions, badges, pills, helper lines
-    out property <length> font-body: 15px;    // prose and standard labels
-    out property <length> font-btn: 15px;     // button labels
-    out property <length> font-input: 18px;   // numeric and text entry
-    out property <length> font-heading: 18px; // card and section headings
-    out property <length> font-title: 20px;   // panel titles
+    // Shared font families.
+    out property <string> font-ui: "Plus Jakarta Sans";
+    out property <string> font-body: "Maitree";
+
+    // Expanded sidebar hierarchy.
+    out property <length> sidebar-title-size: 16px;
+    out property <length> sidebar-desc-size: 13.5px;
+
+    // Shared sizes.
+    out property <length> font-sm: 14px;        // captions, badges, pills, helper lines
+    out property <length> font-body-size: 15px; // prose, titles and standard labels
+    out property <length> font-btn: 15px;       // button labels
+    out property <length> font-input: 18px;     // numeric and text entry
+    out property <length> font-heading: 18px;   // card and section headings
+    out property <length> font-title: 20px;     // panel titles
 }

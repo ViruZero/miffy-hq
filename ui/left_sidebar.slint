@@ -41,7 +41,7 @@ component SidebarItem inherits Rectangle {
     property <bool> hovered: touch.has-hover;
     property <bool> pressed: touch.pressed;
 
-    height: root.subtitle == "" ? 38px : 40px;
+    height: root.subtitle == "" ? 38px : 46px;
     border-radius: 10px;
     background: root.active
         ? (root.pressed ? root.colors.active_pressed_bg : (root.hovered ? root.colors.active_hover_bg : root.colors.active_bg))
@@ -72,15 +72,22 @@ component SidebarItem inherits Rectangle {
             }
             VerticalLayout {
                 horizontal-stretch: 1;
-                alignment: center; spacing: 1px;
+                alignment: center; spacing: 2px;
                 Text {
-                    text: root.label; font-size: Typography.font-sm;
-                    font-weight: root.active ? 700 : 600;
+                    text: root.label;
+                    font-family: Typography.font-ui;
+                    font-size: root.subtitle == "" ? Typography.font-sm : Typography.sidebar-title-size;
+                    font-weight: 600;
+                    line-height-factor: 1.12;
                     color: root.active ? root.colors.text_active : root.colors.text_idle;
                     overflow: elide;
                 }
                 if root.subtitle != "" : Text {
-                    text: root.subtitle; font-size: Typography.font-sm;
+                    text: root.subtitle;
+                    font-family: Typography.font-body;
+                    font-size: Typography.sidebar-desc-size;
+                    font-weight: 400;
+                    line-height-factor: 1.15;
                     color: root.colors.text_sub; overflow: elide;
                 }
             }

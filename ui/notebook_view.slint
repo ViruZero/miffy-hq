@@ -144,7 +144,7 @@ export component NotebookView inherits Rectangle {
                         VerticalLayout {
                             padding: 12px; spacing: 8px;
 
-                            Text { text: "Sources (" + root.sources.length + ")"; font-size: Typography.font-body; font-weight: 700; color: root.text_main; }
+                            Text { text: "Sources (" + root.sources.length + ")"; font-size: Typography.font-body-size; font-weight: 700; color: root.text_main; }
                             HorizontalLayout {
                                 height: 34px; vertical-stretch: 0; spacing: 6px;
                                 Rectangle {
@@ -193,7 +193,8 @@ export component NotebookView inherits Rectangle {
                                     x: 0px; y: 0px; width: parent.width; spacing: 6px; alignment: start;
                                     if root.sources.length == 0 : Text {
                                         text: "Import .txt, .md, .pdf, or paste notes to ground your AI answers.";
-                                        font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap;
+                                        font-family: Typography.font-body;
+                                        font-size: Typography.font-sm; line-height-factor: 1.45; color: root.text_sub; wrap: word-wrap;
                                     }
                                     for s in root.sources : Rectangle {
                                         height: 58px; border-radius: 8px; background: root.bg_panel; border-width: 1px; border-color: s.enabled ? root.accent : root.border_col;
@@ -208,7 +209,7 @@ export component NotebookView inherits Rectangle {
                                             VerticalLayout {
                                                 horizontal-stretch: 1; alignment: center; spacing: 1px;
                                                 Text { text: s.title; font-size: Typography.font-sm; font-weight: 700; color: root.text_main; overflow: elide; }
-                                                Text { text: s.preview; font-size: Typography.font-sm; color: root.text_sub; overflow: elide; }
+                                                Text { text: s.preview; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.2; color: root.text_sub; overflow: elide; }
                                             }
                                             Rectangle {
                                                 width: 22px; height: 22px; y: 10px; border-radius: 5px; background: transparent;
@@ -227,7 +228,7 @@ export component NotebookView inherits Rectangle {
                         horizontal-stretch: 1; border-radius: 12px; background: root.bg_card; border-width: 1px; border-color: root.border_col; clip: true;
                         VerticalLayout {
                             padding: 12px; spacing: 8px;
-                            Text { text: "Grounded AI Chat (Groq)"; font-size: Typography.font-body; font-weight: 700; color: root.text_main; }
+                            Text { text: "Grounded AI Chat (Groq)"; font-size: Typography.font-body-size; font-weight: 700; color: root.text_main; }
 
                             Flickable {
                                 vertical-stretch: 1;
@@ -236,7 +237,8 @@ export component NotebookView inherits Rectangle {
                                     x: 0px; y: 0px; width: parent.width; spacing: 8px; alignment: start;
                                     if root.chat_items.length == 0 : Text {
                                         text: "Ask anything about your checked sources — Groq will cite [Source N] inline so you can verify every claim.";
-                                        font-size: Typography.font-sm; line-height-factor: 1.35; color: root.text_sub; wrap: word-wrap;
+                                        font-family: Typography.font-body;
+                                        font-size: Typography.font-sm; line-height-factor: 1.45; color: root.text_sub; wrap: word-wrap;
                                     }
                                     for m in root.chat_items : Rectangle {
                                         border-radius: 10px;
@@ -245,7 +247,7 @@ export component NotebookView inherits Rectangle {
                                         VerticalLayout {
                                             padding: 10px; spacing: 4px;
                                             Text { text: m.sender; font-size: Typography.font-sm; font-weight: 700; color: m.is_user ? #FFFFFFCC : root.text_sub; }
-                                            Text { text: m.text; font-size: Typography.font-body; line-height-factor: 1.35; color: m.is_user ? #FFFFFF : root.text_main; wrap: word-wrap; }
+                                            Text { text: m.text; font-family: Typography.font-body; font-size: Typography.font-body-size; line-height-factor: 1.45; color: m.is_user ? #FFFFFF : root.text_main; wrap: word-wrap; }
                                         }
                                     }
                                 }
@@ -258,7 +260,7 @@ export component NotebookView inherits Rectangle {
                                     if root.question_draft == "" : Text { x: 10px; height: parent.height; vertical-alignment: center; text: "Ask a question..."; font-size: Typography.font-sm; color: root.text_sub; overflow: elide; }
                                     TextInput {
                                         x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center;
-                                        font-size: Typography.font-body; color: root.text_main; text <=> root.question_draft;
+                                        font-size: Typography.font-body-size; color: root.text_main; text <=> root.question_draft;
                                         accepted => { if root.question_draft != "" { root.ask_question(root.question_draft); root.question_draft = ""; } }
                                     }
                                 }
@@ -277,7 +279,7 @@ export component NotebookView inherits Rectangle {
                         VerticalLayout {
                             padding: 12px; spacing: 8px;
 
-                            Text { text: "Studio & Verified Picture Problems"; font-size: Typography.font-body; font-weight: 700; color: root.text_main; }
+                            Text { text: "Studio & Verified Picture Problems"; font-size: Typography.font-body-size; font-weight: 700; color: root.text_main; }
 
                             // Groq Studio Generators
                             HorizontalLayout {
@@ -328,14 +330,14 @@ export component NotebookView inherits Rectangle {
                                 note_view_col := VerticalLayout {
                                     x: 0px; y: 0px; width: parent.width; spacing: 8px; alignment: start;
 
-                                    Text { text: root.note_title; font-size: Typography.font-body; font-weight: 700; color: root.text_main; wrap: word-wrap; }
+                                    Text { text: root.note_title; font-size: Typography.font-body-size; font-weight: 700; color: root.text_main; wrap: word-wrap; }
 
                                     if root.note_has_diagram : Rectangle {
                                         height: 248px; border-radius: 10px; background: #FFFFFF; border-width: 1px; border-color: root.border_col; clip: true;
                                         Image { width: 100%; height: 100%; source: root.note_diagram; image-fit: contain; }
                                     }
 
-                                    Text { text: root.note_body; font-size: Typography.font-sm; line-height-factor: 1.35; color: root.text_main; wrap: word-wrap; }
+                                    Text { text: root.note_body; font-family: Typography.font-body; font-size: Typography.font-body-size; line-height-factor: 1.45; color: root.text_main; wrap: word-wrap; }
 
                                     if root.note_solution != "" : VerticalLayout {
                                         spacing: 6px;
@@ -354,7 +356,7 @@ export component NotebookView inherits Rectangle {
                                             border-radius: 8px; background: root.bg_panel; border-width: 1px; border-color: root.accent;
                                             VerticalLayout {
                                                 padding: 10px;
-                                                Text { text: root.note_solution; font-size: Typography.font-sm; line-height-factor: 1.35; color: root.text_main; wrap: word-wrap; }
+                                                Text { text: root.note_solution; font-family: Typography.font-body; font-size: Typography.font-body-size; line-height-factor: 1.45; color: root.text_main; wrap: word-wrap; }
                                             }
                                         }
                                     }

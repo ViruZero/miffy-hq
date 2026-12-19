@@ -137,8 +137,8 @@ export component SettingsView inherits Rectangle {
                     TouchArea { mouse-cursor: pointer; clicked => { root.active_tab = tab.id; } }
                     VerticalLayout {
                         padding-left: 12px; padding-right: 10px; alignment: center; spacing: 1px;
-                        Text { text: tab.title; font-size: Typography.font-body; font-weight: 700; color: root.active_tab == tab.id ? root.accent : root.text_main; overflow: elide; }
-                        Text { text: tab.sub; font-size: Typography.font-sm; color: root.text_sub; overflow: elide; }
+                        Text { text: tab.title; font-size: Typography.font-body-size; font-weight: 700; color: root.active_tab == tab.id ? root.accent : root.text_main; overflow: elide; }
+                        Text { text: tab.sub; font-family: Typography.font-body; font-size: Typography.font-sm; color: root.text_sub; overflow: elide; }
                     }
                 }
             }
@@ -185,7 +185,8 @@ export component SettingsView inherits Rectangle {
 
                     if root.agent_count == 0 : Text {
                         text: "No rooms yet — click '+ Add' above or use 'Create Your First AI Agent' on the Dashboard.";
-                        font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap;
+                        font-family: Typography.font-body;
+                        font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_sub; wrap: word-wrap;
                     }
 
                     if root.agent_count > 0 : HorizontalLayout {
@@ -205,7 +206,7 @@ export component SettingsView inherits Rectangle {
                         VerticalLayout {
                             horizontal-stretch: 1; alignment: center; spacing: 8px;
                             Text { text: "Customize Room & Character"; font-size: Typography.font-heading; font-weight: 700; color: root.text_main; overflow: elide; }
-                            Text { text: "Active pack: " + root.studio_pack_name + "  •  Click any character below to preview & equip"; font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap; }
+                            Text { text: "Active pack: " + root.studio_pack_name + "  •  Click any character below to preview & equip"; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.35; color: root.text_sub; wrap: word-wrap; }
 
                             HorizontalLayout {
                                 spacing: 8px;
@@ -272,8 +273,8 @@ export component SettingsView inherits Rectangle {
                                     }
                                     VerticalLayout {
                                         horizontal-stretch: 1; alignment: center; spacing: 3px;
-                                        Text { text: root.studio_pack_options[i].label; font-size: Typography.font-body; font-weight: 700; color: root.text_main; overflow: elide; }
-                                        Text { text: root.studio_pack_options[i].pack_id == "default" ? "Custom shirt color" : "Linked room + poses"; font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap; }
+                                        Text { text: root.studio_pack_options[i].label; font-size: Typography.font-body-size; font-weight: 700; color: root.text_main; overflow: elide; }
+                                        Text { text: root.studio_pack_options[i].pack_id == "default" ? "Custom shirt color" : "Linked room + poses"; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.35; color: root.text_sub; wrap: word-wrap; }
                                         if root.studio_pack_options[i].selected : Text { text: "Equipped"; font-size: Typography.font-sm; font-weight: 700; color: root.accent; }
                                     }
                                 }
@@ -301,7 +302,7 @@ export component SettingsView inherits Rectangle {
                     padding: 20px; spacing: 14px; alignment: start;
 
                     Text { text: "Local Profile"; font-size: 17px; font-weight: 700; color: root.text_main; }
-                    Text { text: "Everything stays saved locally on your computer — no account or login needed."; font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap; }
+                    Text { text: "Everything stays saved locally on your computer — no account or login needed."; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_sub; wrap: word-wrap; }
 
                     HorizontalLayout {
                         spacing: 16px;
@@ -328,7 +329,7 @@ export component SettingsView inherits Rectangle {
                                     clicked => { root.set_user_name(root.user_name); }
                                 }
                             }
-                            if root.profile_status != "" : Text { text: root.profile_status; font-size: Typography.font-sm; font-weight: 600; color: root.accent; wrap: word-wrap; }
+                            if root.profile_status != "" : Text { text: root.profile_status; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.4; font-weight: 500; color: root.accent; wrap: word-wrap; }
                         }
                     }
 
@@ -336,7 +337,7 @@ export component SettingsView inherits Rectangle {
 
                     HorizontalLayout {
                         alignment: space-between;
-                        Text { text: "Choose Profile Picture"; font-size: Typography.font-body; font-weight: 700; color: root.text_main; vertical-alignment: center; }
+                        Text { text: "Choose Profile Picture"; font-size: Typography.font-body-size; font-weight: 700; color: root.text_main; vertical-alignment: center; }
                         ToggleBtn {
                             label: "+ Import Photo from PC..."; active: false;
                             bg_idle: root.bg_pill; accent: root.accent; border_col: root.border_col; text_idle: root.text_main;
@@ -346,7 +347,8 @@ export component SettingsView inherits Rectangle {
 
                     if root.user_avatar_options.length == 0 : Text {
                         text: "No avatars in assets/avatars/ yet — click '+ Import Photo from PC...' to pick any PNG or JPG.";
-                        font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap;
+                        font-family: Typography.font-body;
+                        font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_sub; wrap: word-wrap;
                     }
 
                     HorizontalLayout {
@@ -397,8 +399,8 @@ export component SettingsView inherits Rectangle {
                                 spacing: 8px;
                                 VerticalLayout {
                                     spacing: 2px;
-                                    Text { text: "Built-in Workspace AI (Tasks · Calendar · Exams · Timer)"; font-size: Typography.font-body; font-weight: 700; color: root.text_main; wrap: word-wrap; }
-                                    Text { text: "Choose how Miffy replies when you chat in any room"; font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap; }
+                                    Text { text: "Built-in Workspace AI (Tasks · Calendar · Exams · Timer)"; font-size: Typography.font-body-size; font-weight: 700; color: root.text_main; wrap: word-wrap; }
+                                    Text { text: "Choose how Miffy replies when you chat in any room"; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_sub; wrap: word-wrap; }
                                 }
                                 HorizontalLayout {
                                     spacing: 6px; alignment: start;
@@ -462,7 +464,7 @@ export component SettingsView inherits Rectangle {
                                     bg_idle: root.bg_card; accent: root.accent; border_col: root.border_col; text_idle: root.text_main;
                                     clicked => { root.save_ai_config(root.ai_provider, root.ai_groq_key, root.ai_groq_model, root.ai_ollama_url, root.ai_ollama_model); }
                                 }
-                                if root.ai_status != "" : Text { text: root.ai_status; font-size: Typography.font-sm; font-weight: 600; color: root.accent; vertical-alignment: center; overflow: elide; }
+                                if root.ai_status != "" : Text { text: root.ai_status; font-family: Typography.font-body; font-size: Typography.font-sm; font-weight: 500; color: root.accent; vertical-alignment: center; overflow: elide; }
                             }
 
                             Rectangle { height: 1px; background: root.border_col; }
@@ -484,9 +486,9 @@ export component SettingsView inherits Rectangle {
                                         bg_idle: root.bg_card; accent: root.accent; border_col: root.border_col; text_idle: root.text_main;
                                         clicked => { root.save_school_name(root.school_name); }
                                     }
-                                    if root.school_status != "" : Text { text: root.school_status; font-size: Typography.font-sm; font-weight: 600; color: root.accent; vertical-alignment: center; }
+                                    if root.school_status != "" : Text { text: root.school_status; font-family: Typography.font-body; font-size: Typography.font-sm; font-weight: 500; color: root.accent; vertical-alignment: center; }
                                 }
-                                Text { text: "Used by Classes imports for academic calendars and final exam dates."; font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap; }
+                                Text { text: "Used by Classes imports for academic calendars and final exam dates."; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_sub; wrap: word-wrap; }
                             }
                         }
                     }
@@ -497,8 +499,8 @@ export component SettingsView inherits Rectangle {
                             padding: 14px; alignment: space-between;
                             VerticalLayout {
                                 spacing: 2px;
-                                Text { text: "Local Hermes Gateway"; font-size: Typography.font-body; font-weight: 700; color: root.text_main; }
-                                Text { text: "Sleeps automatically after 5 min idle unless pinned awake"; font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap; }
+                                Text { text: "Local Hermes Gateway"; font-size: Typography.font-body-size; font-weight: 700; color: root.text_main; }
+                                Text { text: "Sleeps automatically after 5 min idle unless pinned awake"; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_sub; wrap: word-wrap; }
                             }
                             ToggleBtn {
                                 label: root.pin_awake ? "Pinned Awake" : "Auto-Sleep (5m)"; active: root.pin_awake;
@@ -525,8 +527,8 @@ export component SettingsView inherits Rectangle {
                             padding: 14px; spacing: 10px;
                             VerticalLayout {
                                 spacing: 2px;
-                                Text { text: "Display & Resolution"; font-size: Typography.font-body; font-weight: 700; color: root.text_main; }
-                                Text { text: "Fullscreen hides the title bar and taskbar. Press F11 or Alt+Enter to leave it at any time."; font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap; }
+                                Text { text: "Display & Resolution"; font-size: Typography.font-body-size; font-weight: 700; color: root.text_main; }
+                                Text { text: "Fullscreen hides the title bar and taskbar. Press F11 or Alt+Enter to leave it at any time."; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_sub; wrap: word-wrap; }
                             }
                             HorizontalLayout {
                                 spacing: 8px;
@@ -583,8 +585,8 @@ export component SettingsView inherits Rectangle {
                         padding: 14px; alignment: space-between;
                         VerticalLayout {
                             horizontal-stretch: 1; spacing: 2px;
-                            Text { text: item.title; font-size: Typography.font-body; font-weight: 700; color: root.text_main; }
-                            Text { text: item.sub; font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap; }
+                            Text { text: item.title; font-size: Typography.font-body-size; font-weight: 700; color: root.text_main; }
+                            Text { text: item.sub; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_sub; wrap: word-wrap; }
                         }
                         ToggleBtn {
                             label: item.btn; active: item.on;
@@ -615,7 +617,7 @@ export component SettingsView inherits Rectangle {
                     VerticalLayout {
                         alignment: center; spacing: 1px;
                         Text { text: "Leaving so soon?"; font-size: Typography.font-sm; font-weight: 700; color: root.text_main; }
-                        Text { text: "Saves your focus time, then closes Miffy HQ."; font-size: Typography.font-sm; color: root.text_sub; }
+                        Text { text: "Saves your focus time, then closes Miffy HQ."; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.2; color: root.text_sub; }
                     }
                     Rectangle {
                         width: 176px; height: 40px; border-radius: 20px;

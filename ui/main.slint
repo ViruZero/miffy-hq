@@ -3,6 +3,9 @@ import "../assets/fonts/PlusJakartaSans-Regular.ttf";
 import "../assets/fonts/PlusJakartaSans-Medium.ttf";
 import "../assets/fonts/PlusJakartaSans-SemiBold.ttf";
 import "../assets/fonts/PlusJakartaSans-Bold.ttf";
+import "../assets/fonts/Maitree-Regular.ttf";
+import "../assets/fonts/Maitree-Medium.ttf";
+import "../assets/fonts/Maitree-SemiBold.ttf";
 import { Typography } from "typography.slint";
 import { TopBar } from "top_bar.slint";
 import { LeftSidebar } from "left_sidebar.slint";
@@ -483,7 +486,9 @@ export component MainWindow inherits Window {
                         }
                         Text {
                             text: "Your cozy desktop headquarters is ready. Create your first AI companion to manage tasks, exams, calendar events, and focus sessions.";
-                            font-size: Typography.font-sm; color: root.text_muted;
+                            font-family: Typography.font-body;
+                            font-size: Typography.font-body-size; line-height-factor: 1.45;
+                            color: root.text_muted;
                             horizontal-alignment: center; wrap: word-wrap;
                         }
                         HorizontalLayout {

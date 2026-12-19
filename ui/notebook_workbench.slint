@@ -191,7 +191,7 @@ component WbProblemCard inherits Rectangle {
     border-radius: 12px; background: root.c_card; border-width: 1px; border-color: root.c_border;
     VerticalLayout {
         padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 13px; spacing: 6px;
-        Text { text: WorkbenchState.prompt_text; font-size: Typography.font-body; line-height-factor: 1.35; color: root.c_text; wrap: word-wrap; }
+        Text { text: WorkbenchState.prompt_text; font-family: Typography.font-body; font-size: Typography.font-body-size; line-height-factor: 1.45; color: root.c_text; wrap: word-wrap; }
     }
 }
 
@@ -264,7 +264,7 @@ component WbAnswerRow inherits Rectangle {
                 HorizontalLayout {
                     padding-left: 8px; padding-right: 8px;
                     Text {
-                        text: root.item.symbol; font-size: Typography.font-body; font-weight: 700;
+                        text: root.item.symbol; font-size: Typography.font-body-size; font-weight: 700;
                         color: root.ok ? root.c_green_on : ((root.wrong || root.active) ? root.c_amber_on : root.c_text);
                         vertical-alignment: center;
                     }
@@ -343,7 +343,7 @@ component WbAnswerRow inherits Rectangle {
             VerticalLayout {
                 padding: 8px; spacing: 2px;
                 Text { text: "HINT"; font-size: Typography.font-sm; font-weight: 800; color: root.c_amber_ink; }
-                Text { text: root.item.hint; font-size: Typography.font-sm; line-height-factor: 1.35; color: root.c_text; wrap: word-wrap; }
+                Text { text: root.item.hint; font-family: Typography.font-body; font-size: Typography.font-body-size; line-height-factor: 1.45; color: root.c_text; wrap: word-wrap; }
             }
         }
     }
@@ -383,7 +383,7 @@ component WbAnswersCard inherits Rectangle {
 
         if WorkbenchState.row_variant == 1 : Text {
             text: "Steps and hints stay hidden during the exam. If any answer misses, the walkthrough opens at your first missed step.";
-            font-size: Typography.font-sm; line-height-factor: 1.35; color: root.c_muted; wrap: word-wrap;
+            font-family: Typography.font-body; font-size: Typography.font-body-size; line-height-factor: 1.45; color: root.c_muted; wrap: word-wrap;
         }
 
         for r in WorkbenchState.checkpoint_rows : WbAnswerRow {
@@ -395,7 +395,7 @@ component WbAnswersCard inherits Rectangle {
         // Practice footer: primary Check Answers + prominent Step-by-Step Help toggle.
         if WorkbenchState.row_variant == 0 : VerticalLayout {
             spacing: 7px;
-            if WorkbenchState.practice_feedback != "" : Text { text: WorkbenchState.practice_feedback; font-size: Typography.font-sm; line-height-factor: 1.35; font-weight: 600; color: root.c_muted; wrap: word-wrap; }
+            if WorkbenchState.practice_feedback != "" : Text { text: WorkbenchState.practice_feedback; font-family: Typography.font-body; font-size: Typography.font-body-size; line-height-factor: 1.45; font-weight: 500; color: root.c_muted; wrap: word-wrap; }
             Rectangle {
                 height: 46px; border-radius: 10px;
                 background: WorkbenchState.all_solved ? root.c_green : root.c_amber;
@@ -443,7 +443,7 @@ component WbAnswersCard inherits Rectangle {
             }
             Text {
                 text: "Blank or out-of-tolerance answers count as missed. Tolerance: ±2% (or ±0.05 for values below 1).";
-                font-size: Typography.font-sm; line-height-factor: 1.35; color: root.c_muted; horizontal-alignment: center; wrap: word-wrap;
+                font-family: Typography.font-body; font-size: Typography.font-body-size; line-height-factor: 1.45; color: root.c_muted; horizontal-alignment: center; wrap: word-wrap;
             }
         }
 
@@ -454,7 +454,7 @@ component WbAnswersCard inherits Rectangle {
                 text: WorkbenchState.exam_passed
                     ? "All checkpoints exact. Your answers are locked; start the next problem from the banner above."
                     : "Your answers are locked in review mode. Missed checkpoints keep a Hint button; follow the unlocked walkthrough on the left.";
-                font-size: Typography.font-sm; line-height-factor: 1.35; color: root.c_muted; wrap: word-wrap;
+                font-family: Typography.font-body; font-size: Typography.font-body-size; line-height-factor: 1.45; color: root.c_muted; wrap: word-wrap;
             }
             if WorkbenchState.remediation : Rectangle {
                 height: 46px; border-radius: 10px;
@@ -505,8 +505,8 @@ component WbBanner inherits Rectangle {
         }
         VerticalLayout {
             horizontal-stretch: 1; spacing: 3px; alignment: center;
-            Text { text: root.title; font-size: Typography.font-body; font-weight: 800; color: root.c_text; wrap: word-wrap; }
-            Text { text: root.body; font-size: Typography.font-sm; line-height-factor: 1.35; color: root.c_muted; wrap: word-wrap; }
+            Text { text: root.title; font-size: Typography.font-body-size; font-weight: 800; color: root.c_text; wrap: word-wrap; }
+            Text { text: root.body; font-family: Typography.font-body; font-size: Typography.font-body-size; line-height-factor: 1.45; color: root.c_muted; wrap: word-wrap; }
         }
         VerticalLayout {
             alignment: center;
@@ -566,7 +566,7 @@ component WbWalkthroughCard inherits Rectangle {
         HorizontalLayout {
             height: 26px; spacing: 6px;
             Text {
-                text: WorkbenchState.diagram_caption; font-size: Typography.font-body; font-weight: 800; color: root.c_text;
+                text: WorkbenchState.diagram_caption; font-size: Typography.font-body-size; font-weight: 800; color: root.c_text;
                 vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
             }
         }
@@ -620,12 +620,12 @@ component WbWalkthroughCard inherits Rectangle {
             VerticalLayout {
                 padding-left: 9px; padding-right: 9px; padding-top: 6px; padding-bottom: 7px; spacing: 2px;
                 Text { text: "DIAGNOSTIC · STEP " + WorkbenchState.active_step_number; font-size: Typography.font-sm; font-weight: 800; color: root.c_amber_ink; }
-                Text { text: WorkbenchState.callout_text; font-size: Typography.font-sm; font-weight: 700; line-height-factor: 1.35; color: root.c_text; wrap: word-wrap; }
+                Text { text: WorkbenchState.callout_text; font-family: Typography.font-body; font-size: Typography.font-body-size; font-weight: 500; line-height-factor: 1.45; color: root.c_text; wrap: word-wrap; }
             }
         }
 
-        // Teaching narration: 15px Plus Jakarta Sans with comfortable line spacing.
-        Text { text: WorkbenchState.active_step_explanation; font-size: Typography.font-body; line-height-factor: 1.45; color: root.c_text; wrap: word-wrap; }
+        // Teaching narration: 15px Maitree with comfortable line spacing.
+        Text { text: WorkbenchState.active_step_explanation; font-family: Typography.font-body; font-size: Typography.font-body-size; line-height-factor: 1.45; color: root.c_text; wrap: word-wrap; }
 
         // Handwritten engineering-pad math sheet (procedural SVG with stacked fractions + highlighter bands).
         // The sheet draws its own rounded edge, so the container only clips and centers it (1:1 aspect, ~18.6 px body type).
@@ -643,7 +643,7 @@ component WbWalkthroughCard inherits Rectangle {
 
         if WorkbenchState.remediation : Text {
             text: "Trace this step, then use Previous Step / Next Step (or ← / → keys) to walk through the rest of the solution.";
-            font-size: Typography.font-sm; line-height-factor: 1.35; color: root.c_muted; wrap: word-wrap;
+            font-family: Typography.font-body; font-size: Typography.font-body-size; line-height-factor: 1.45; color: root.c_muted; wrap: word-wrap;
         }
     }
 }
@@ -858,7 +858,7 @@ export component NotebookWorkbench inherits Rectangle {
                     Text { text: "★"; font-size: 31px; font-weight: 800; color: root.is_night ? #141923 : #2B2620; horizontal-alignment: center; vertical-alignment: center; }
                 }
                 Text { text: WorkbenchState.celebrate_title; font-size: 23px; font-weight: 800; color: ov_text; horizontal-alignment: center; }
-                Text { text: WorkbenchState.celebrate_sub; font-size: Typography.font-sm; line-height-factor: 1.35; color: ov_muted; horizontal-alignment: center; wrap: word-wrap; }
+                Text { text: WorkbenchState.celebrate_sub; font-family: Typography.font-body; font-size: Typography.font-body-size; line-height-factor: 1.45; color: ov_muted; horizontal-alignment: center; wrap: word-wrap; }
                 Rectangle {
                     height: 30px; border-radius: 15px; background: ov_canvas; border-width: 1px; border-color: ov_border;
                     HorizontalLayout {
@@ -913,14 +913,14 @@ export component NotebookWorkbench inherits Rectangle {
                         border-radius: 9px; background: root.c_canvas; border-width: 1px; border-color: root.c_border;
                         VerticalLayout {
                             padding: 8px; spacing: 3px;
-                            Text { text: f.equation; font-size: Typography.font-body; font-weight: 700; color: root.c_text; wrap: word-wrap; }
-                            Text { text: f.note; font-size: Typography.font-sm; line-height-factor: 1.35; color: root.c_muted; wrap: word-wrap; }
+                            Text { text: f.equation; font-size: Typography.font-body-size; font-weight: 700; color: root.c_text; wrap: word-wrap; }
+                            Text { text: f.note; font-family: Typography.font-body; font-size: Typography.font-body-size; line-height-factor: 1.45; color: root.c_muted; wrap: word-wrap; }
                         }
                     }
                 }
             }
 
-            Text { text: "Symbolic formulas, sign conventions and unit conversions for the active archetype."; font-size: Typography.font-sm; line-height-factor: 1.35; color: root.c_muted; wrap: word-wrap; }
+            Text { text: "Symbolic formulas, sign conventions and unit conversions for the active archetype."; font-family: Typography.font-body; font-size: Typography.font-body-size; line-height-factor: 1.45; color: root.c_muted; wrap: word-wrap; }
         }
     }
 }

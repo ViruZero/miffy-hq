@@ -32,7 +32,8 @@ export component WorkspaceStub inherits Rectangle {
                         : root.active_view == 7
                         ? "Today / Tomorrow / Upcoming task columns backed by SQLite, plus a pinned Upcoming Exams radar that automatically highlights exams and quizzes from Canvas."
                         : "Dot-grid project roadmapping board with draggable color sticky cards, checklists, and curved Bezier connector lines between ideas.";
-                    font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap;
+                    font-family: Typography.font-body;
+                    font-size: Typography.font-sm; line-height-factor: 1.45; color: root.text_sub; wrap: word-wrap;
                 }
                 HorizontalLayout {
                     alignment: start;

@@ -43,7 +43,7 @@ export component EditStickyModal inherits Rectangle {
             Rectangle {
                 height: 38px; border-radius: 8px; background: #1B253A; border-width: 1px; border-color: #2E3D59;
                 if root.t_draft == "" : Text { x: 10px; height: parent.height; vertical-alignment: center; text: "Card title..."; font-size: Typography.font-sm; color: #64748B; }
-                TextInput { x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center; color: #F8FAFC; font-size: Typography.font-body; font-weight: 700; text <=> root.t_draft; }
+                TextInput { x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center; color: #F8FAFC; font-size: Typography.font-body-size; font-weight: 700; text <=> root.t_draft; }
             }
 
             Text { text: "Checklist / Bullet Items"; font-size: Typography.font-sm; font-weight: 700; color: #94A3B8; }

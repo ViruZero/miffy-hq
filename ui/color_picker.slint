@@ -28,8 +28,8 @@ export component ColorPicker inherits Rectangle {
 
         VerticalLayout {
             spacing: 2px;
-            Text { text: "Classic Miffy Shirt Color"; font-size: Typography.font-body; font-weight: 700; color: root.text_main; }
-            Text { text: "Drag in the box or hue bar, or type a HEX code"; font-size: Typography.font-sm; color: root.text_sub; }
+            Text { text: "Classic Miffy Shirt Color"; font-size: Typography.font-body-size; font-weight: 700; color: root.text_main; }
+            Text { text: "Drag in the box or hue bar, or type a HEX code"; font-family: Typography.font-body; font-size: Typography.font-sm; color: root.text_sub; }
         }
 
         // Left Swatch + Right 2D Saturation / Brightness Gradient Box
@@ -142,7 +142,7 @@ export component ColorPicker inherits Rectangle {
                     border-width: 1px; border-color: root.border_col;
                     TextInput {
                         x: 8px; width: parent.width - 16px; height: parent.height;
-                        vertical-alignment: center; font-size: Typography.font-body; font-weight: 700; color: root.text_main;
+                        vertical-alignment: center; font-size: Typography.font-body-size; font-weight: 700; color: root.text_main;
                         text <=> root.hex_text;
                         accepted => { root.set_hex(root.hex_text); }
                     }

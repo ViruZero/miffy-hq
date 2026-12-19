@@ -79,13 +79,14 @@ export component UpdaterWindow inherits Window {
     height: 560px;
     background: #FAF5E8;
     default-font-family: "Plus Jakarta Sans";
+    default-font-size: Typography.font-sm;
     icon: @image-url("../assets/app_icon.png");
 
     in property <string> status_text: "Checking for updates...";
     in property <string> detail_text: "Peeking into the rabbit hole for new features...";
     in property <string> subdetail_text: "Connecting to Miffy HQ servers...";
     in property <string> size_text: "";
-    in property <string> version_text: "Miffy HQ v1.4.0 • Auto-updater";
+    in property <string> version_text: "Miffy HQ v1.4.1 • Auto-updater";
     in property <bool> show_size: false;
     in property <bool> show_skip: true;
 
@@ -255,7 +256,9 @@ export component UpdaterWindow inherits Window {
             horizontal-alignment: center;
             vertical-alignment: center;
             overflow: elide;
+            font-family: Typography.font-body;
             font-size: Typography.font-sm;
+            line-height-factor: 1.2;
             color: #6E6052;
         }
 
@@ -268,7 +271,9 @@ export component UpdaterWindow inherits Window {
             horizontal-alignment: center;
             vertical-alignment: center;
             overflow: elide;
+            font-family: Typography.font-body;
             font-size: Typography.font-sm;
+            line-height-factor: 1.2;
             color: #6E6052;
         }
 

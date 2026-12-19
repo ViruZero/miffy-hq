@@ -98,7 +98,9 @@ component ChatBubbleRow inherits HorizontalLayout {
                     }
                     if root.thought_open : Text {
                         text: root.msg.thought;
+                        font-family: Typography.font-body;
                         font-size: Typography.font-sm;
+                        line-height-factor: 1.4;
                         color: root.text_sub;
                         wrap: word-wrap;
                     }
@@ -107,7 +109,9 @@ component ChatBubbleRow inherits HorizontalLayout {
 
             Text {
                 text: root.msg.text;
-                font-size: Typography.font-body;
+                font-family: Typography.font-body;
+                font-size: Typography.font-body-size;
+                line-height-factor: 1.45;
                 color: root.msg.is_user ? #FFFFFF : root.text_main;
                 wrap: word-wrap;
             }
@@ -175,7 +179,7 @@ export component ChatDrawer inherits Rectangle {
                 }
                 VerticalLayout {
                     alignment: center; spacing: 1px;
-                    Text { text: root.bot_name + "  •  " + root.bot_room; font-size: Typography.font-body; font-weight: 700; color: root.text_main; overflow: elide; max-width: 250px; }
+                    Text { text: root.bot_name + "  •  " + root.bot_room; font-size: Typography.font-body-size; font-weight: 700; color: root.text_main; overflow: elide; max-width: 250px; }
                     Text { text: root.hermes_status + "  •  " + root.context_hint; font-size: Typography.font-sm; color: root.text_sub; overflow: elide; max-width: 250px; }
                 }
             }
@@ -209,7 +213,8 @@ export component ChatDrawer inherits Rectangle {
 
                     if root.messages.length == 0 : Text {
                         text: "Say hi to " + root.bot_name + " — live system & bot context is attached automatically.";
-                        font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap;
+                        font-family: Typography.font-body;
+                        font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_sub; wrap: word-wrap;
                     }
 
                     for m in root.messages : ChatBubbleRow {
@@ -258,7 +263,7 @@ export component ChatDrawer inherits Rectangle {
                 }
                 TextInput {
                     x: 10px; width: parent.width - 20px; height: parent.height;
-                    vertical-alignment: center; font-size: Typography.font-body; color: root.text_main;
+                    vertical-alignment: center; font-size: Typography.font-body-size; color: root.text_main;
                     text <=> root.draft;
                     accepted => {
                         if root.draft != "" {

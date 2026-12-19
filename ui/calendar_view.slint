@@ -482,7 +482,7 @@ export component CalendarView inherits Rectangle {
                                     }
                                     Text {
                                         x: 7px; width: parent.width - 9px; height: parent.height;
-                                        text: a.title; font-size: Typography.font-sm; font-weight: 600;
+                                        text: a.title; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.2; font-weight: 500;
                                         color: root.text_main; vertical-alignment: center; overflow: elide;
                                     }
                                 }
@@ -584,17 +584,25 @@ export component CalendarView inherits Rectangle {
                                         width: parent.width - 9px;
                                         height: parent.height - 4px;
                                         spacing: 1px;
-                                        if ev.duration_minutes < 45 : Text {
-                                            text: ev.time_label + "  " + ev.title;
-                                            font-size: Typography.font-sm; font-weight: 600; color: root.text_main;
-                                            overflow: elide;
+                                        if ev.duration_minutes < 60 : HorizontalLayout {
+                                            spacing: 4px; alignment: start;
+                                            Text {
+                                                text: ev.time_label;
+                                                font-size: Typography.font-sm; line-height-factor: 1.2; font-weight: 600; color: root.text_main;
+                                                overflow: elide;
+                                            }
+                                            Text {
+                                                text: ev.title; horizontal-stretch: 1;
+                                                font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.2; font-weight: 500; color: root.text_main;
+                                                overflow: elide;
+                                            }
                                         }
-                                        if ev.duration_minutes >= 45 : Text {
+                                        if ev.duration_minutes >= 60 : Text {
                                             text: ev.title;
-                                            font-size: Typography.font-sm; font-weight: 700; color: root.text_main;
+                                            font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.2; font-weight: 600; color: root.text_main;
                                             overflow: elide;
                                         }
-                                        if ev.duration_minutes >= 45 : Text {
+                                        if ev.duration_minutes >= 60 : Text {
                                             text: ev.time_label;
                                             font-size: Typography.font-sm; color: root.text_sub;
                                             overflow: elide;
@@ -646,11 +654,11 @@ export component CalendarView inherits Rectangle {
                 Flickable {
                     vertical-stretch: 1;
                     content-width: self.width;
-                    content-height: max(780px, self.height);
+                    content-height: max(860px, self.height);
 
                     Rectangle {
                         width: parent.width;
-                        height: max(780px, parent.height);
+                        height: max(860px, parent.height);
                         background: transparent;
                         HorizontalLayout {
                             width: parent.width;
@@ -705,6 +713,7 @@ export component CalendarView inherits Rectangle {
                                 Text {
                                     x: 7px; width: parent.width - 9px; height: parent.height;
                                     text: root.days[wk * 7 + dy].ev1_title;
+                                    font-family: Typography.font-body; line-height-factor: 1.2;
                                     font-size: Typography.font-sm; color: root.text_main;
                                     vertical-alignment: center; overflow: elide;
                                 }
@@ -728,6 +737,7 @@ export component CalendarView inherits Rectangle {
                                 Text {
                                     x: 7px; width: parent.width - 9px; height: parent.height;
                                     text: root.days[wk * 7 + dy].ev2_title;
+                                    font-family: Typography.font-body; line-height-factor: 1.2;
                                     font-size: Typography.font-sm; color: root.text_main;
                                     vertical-alignment: center; overflow: elide;
                                 }
@@ -751,6 +761,7 @@ export component CalendarView inherits Rectangle {
                                 Text {
                                     x: 7px; width: parent.width - 9px; height: parent.height;
                                     text: root.days[wk * 7 + dy].ev3_title;
+                                    font-family: Typography.font-body; line-height-factor: 1.2;
                                     font-size: Typography.font-sm; color: root.text_main;
                                     vertical-alignment: center; overflow: elide;
                                 }

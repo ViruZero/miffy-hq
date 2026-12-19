@@ -80,7 +80,7 @@ export component CustomizeTimerModal inherits Rectangle {
                         VerticalLayout {
                             alignment: center; spacing: 2px;
                             Text { text: opt.title; font-size: Typography.font-sm; font-weight: 700; color: #F8FAFC; }
-                            Text { text: opt.desc; font-size: Typography.font-sm; color: #94A3B8; }
+                            Text { text: opt.desc; font-family: Typography.font-body; font-size: Typography.font-sm; color: #94A3B8; }
                         }
                     }
 
@@ -180,6 +180,7 @@ export component FocusAudioModal inherits Rectangle {
                     alignment: space-between;
                     Text {
                         text: "Offline lofi loops + any .mp3 / .wav / .ogg in assets/music";
+                        font-family: Typography.font-body;
                         font-size: Typography.font-sm; color: #94A3B8; vertical-alignment: center;
                     }
                     Rectangle {
@@ -204,7 +205,7 @@ export component FocusAudioModal inherits Rectangle {
                                     VerticalLayout {
                                         alignment: center; spacing: 1px;
                                         Text { text: tr.title; font-size: Typography.font-sm; font-weight: 700; color: #F8FAFC; }
-                                        Text { text: tr.subtitle; font-size: Typography.font-sm; color: #94A3B8; }
+                                        Text { text: tr.subtitle; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.2; color: #94A3B8; }
                                     }
                                     Text {
                                         text: tr.is_active ? (tr.is_loading ? "Loading..." : (tr.has_error ? "Error" : (tr.is_playing ? "Playing" : (tr.is_paused ? "Paused" : "Ready")))) : "Play";
@@ -226,7 +227,8 @@ export component FocusAudioModal inherits Rectangle {
                         width: parent.width; spacing: 8px;
                         Text {
                             text: "Layer soft rain or warm noise under your music. Each channel has its own volume."; wrap: word-wrap;
-                            font-size: Typography.font-sm; color: #94A3B8;
+                            font-family: Typography.font-body;
+                            font-size: Typography.font-sm; line-height-factor: 1.4; color: #94A3B8;
                         }
                         for tr in root.ambient_tracks : Rectangle {
                             height: 44px; border-radius: 10px;
@@ -238,7 +240,7 @@ export component FocusAudioModal inherits Rectangle {
                                 VerticalLayout {
                                     alignment: center; spacing: 1px;
                                     Text { text: tr.title; font-size: Typography.font-sm; font-weight: 700; color: #F8FAFC; }
-                                    Text { text: tr.subtitle; font-size: Typography.font-sm; color: #94A3B8; }
+                                    Text { text: tr.subtitle; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.2; color: #94A3B8; }
                                 }
                                 Text {
                                     text: tr.is_active ? (tr.is_loading ? "Loading..." : (tr.has_error ? "Error" : (tr.is_playing ? "Playing" : (tr.is_paused ? "Paused" : "Ready")))) : "Play";
@@ -255,7 +257,8 @@ export component FocusAudioModal inherits Rectangle {
                 height: 248px; spacing: 10px; alignment: start;
                 Text {
                     text: "Paste a direct .mp3 / .wav / .ogg link. Miffy downloads it once, then plays it locally and loops it. YouTube links need yt-dlp in data/tools.";
-                    font-size: Typography.font-sm; color: #94A3B8; wrap: word-wrap;
+                    font-family: Typography.font-body;
+                    font-size: Typography.font-sm; line-height-factor: 1.4; color: #94A3B8; wrap: word-wrap;
                 }
                 Rectangle {
                     height: 38px; border-radius: 8px; background: #161F31; border-width: 1px; border-color: #26334A;
@@ -282,7 +285,8 @@ export component FocusAudioModal inherits Rectangle {
                 Rectangle { height: 1px; background: #1F2A40; }
                 Text {
                     text: "Tip: local files load instantly. Links need a short download first; the status line shows progress and any error.";
-                    font-size: Typography.font-sm; color: #64748B; wrap: word-wrap;
+                    font-family: Typography.font-body;
+                    font-size: Typography.font-sm; line-height-factor: 1.4; color: #64748B; wrap: word-wrap;
                 }
             }
 

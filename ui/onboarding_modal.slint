@@ -23,7 +23,7 @@ component GuideInput inherits VerticalLayout {
         }
         TextInput {
             x: 10px; width: parent.width - 20px; height: parent.height;
-            vertical-alignment: center; font-size: Typography.font-body; color: root.text_main;
+            vertical-alignment: center; font-size: Typography.font-body-size; color: root.text_main;
             input-type: root.is_password ? InputType.password : InputType.text;
             text <=> root.value;
         }
@@ -89,7 +89,7 @@ export component OnboardingModal inherits Rectangle {
                     VerticalLayout {
                         spacing: 2px;
                         Text { text: "Create Your AI Agent"; font-size: Typography.font-heading; font-weight: 700; color: root.text_main; }
-                        Text { text: "A personal companion for schedules, tasks, reminders & focus"; font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap; }
+                        Text { text: "A personal companion for schedules, tasks, reminders & focus"; font-family: Typography.font-body; font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap; }
                     }
                     Rectangle {
                         width: 28px; height: 28px; border-radius: 14px; background: root.bg_box;
@@ -110,7 +110,7 @@ export component OnboardingModal inherits Rectangle {
                                 horizontal-stretch: 1;
                                 spacing: 2px;
                                 Text { text: "Step 1: Get your free Groq AI Key (takes ~1 minute)"; font-size: 16px; font-weight: 700; color: root.accent_deep; wrap: word-wrap; }
-                                Text { text: "Think of an API key like a free personal pass that gives your Miffy an AI brain."; font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap; }
+                                Text { text: "Think of an API key like a free personal pass that gives your Miffy an AI brain."; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_sub; wrap: word-wrap; }
                             }
                             Rectangle {
                                 height: 36px; y: 3px; border-radius: 9px; background: root.accent;
@@ -124,10 +124,10 @@ export component OnboardingModal inherits Rectangle {
 
                         Rectangle { height: 1px; background: root.border_col; }
 
-                        Text { text: "1. Click 'Open Groq Sign-Up ->' above (opens console.groq.com/keys in your browser)."; font-size: Typography.font-sm; color: root.text_main; wrap: word-wrap; }
-                        Text { text: "2. Create a free account with Google, GitHub, or email — no credit card is required."; font-size: Typography.font-sm; color: root.text_main; wrap: word-wrap; }
-                        Text { text: "3. Click the 'Create API Key' button, name it 'Miffy HQ', and click Submit."; font-size: Typography.font-sm; color: root.text_main; wrap: word-wrap; }
-                        Text { text: "4. Copy the key right away (Groq only shows it once — it starts with gsk_) and paste it below. It stays private on your PC."; font-size: Typography.font-sm; color: root.text_main; wrap: word-wrap; }
+                        Text { text: "1. Click 'Open Groq Sign-Up ->' above (opens console.groq.com/keys in your browser)."; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_main; wrap: word-wrap; }
+                        Text { text: "2. Create a free account with Google, GitHub, or email — no credit card is required."; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_main; wrap: word-wrap; }
+                        Text { text: "3. Click the 'Create API Key' button, name it 'Miffy HQ', and click Submit."; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_main; wrap: word-wrap; }
+                        Text { text: "4. Copy the key right away (Groq only shows it once — it starts with gsk_) and paste it below. It stays private on your PC."; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_main; wrap: word-wrap; }
                     }
                 }
 
@@ -163,7 +163,7 @@ export component OnboardingModal inherits Rectangle {
                             VerticalLayout {
                                 alignment: center; spacing: 1px;
                                 Text { text: pr.lbl; font-size: Typography.font-sm; font-weight: 700; color: root.preset_id == pr.id ? #24352A : root.text_main; horizontal-alignment: center; overflow: elide; }
-                                Text { text: pr.sub; font-size: Typography.font-sm; color: root.preset_id == pr.id ? #24352A : root.text_sub; horizontal-alignment: center; overflow: elide; }
+                                Text { text: pr.sub; font-family: Typography.font-body; font-size: Typography.font-sm; color: root.preset_id == pr.id ? #24352A : root.text_sub; horizontal-alignment: center; overflow: elide; }
                             }
                         }
                     }
@@ -220,7 +220,7 @@ export component OnboardingModal inherits Rectangle {
                     border-radius: 8px; background: #B5533C22; border-width: 1px; border-color: #B5533C;
                     VerticalLayout {
                         padding: 10px;
-                        Text { text: root.error_text; font-size: Typography.font-sm; font-weight: 600; color: #B5533C; wrap: word-wrap; }
+                        Text { text: root.error_text; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.4; font-weight: 500; color: #B5533C; wrap: word-wrap; }
                     }
                 }
 

@@ -74,7 +74,8 @@ component TaskColumn inherits Rectangle {
                                 }
                                 Text {
                                     text: t.title;
-                                    font-size: Typography.font-sm; font-weight: 600;
+                                    font-family: Typography.font-body;
+                                    font-size: Typography.font-sm; line-height-factor: 1.35; font-weight: 500;
                                     color: t.completed ? root.text_sub : root.text_main;
                                     wrap: word-wrap;
                                 }
@@ -221,7 +222,7 @@ export component TasksView inherits Rectangle {
                         HorizontalLayout {
                             spacing: 8px;
                             Text { text: "Upcoming Exam Dates"; font-size: 14px; font-weight: 700; color: #DC4453; vertical-alignment: center; }
-                            Text { text: "Auto-synced from Canvas + manual exams"; font-size: Typography.font-sm; color: root.text_sub; vertical-alignment: center; overflow: elide; }
+                            Text { text: "Auto-synced from Canvas + manual exams"; font-family: Typography.font-body; font-size: Typography.font-sm; color: root.text_sub; vertical-alignment: center; overflow: elide; }
                         }
                         Rectangle {
                             height: 32px; border-radius: 16px; background: #DC4453;
@@ -264,7 +265,8 @@ export component TasksView inherits Rectangle {
 
                     if root.exam_radar.length == 0 : Text {
                         text: "No exams on the radar yet — connect your Canvas feed in Calendar or click '+ Add Exam Date' when your professor announces one.";
-                        font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap;
+                        font-family: Typography.font-body;
+                        font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_sub; wrap: word-wrap;
                     }
 
                     if root.exam_radar.length > 0 : HorizontalLayout {
@@ -293,7 +295,7 @@ export component TasksView inherits Rectangle {
                                     }
                                 }
                                 Text { text: ex.title; font-size: Typography.font-sm; font-weight: 700; color: root.text_main; overflow: elide; }
-                                Text { text: ex.course; font-size: Typography.font-sm; color: root.text_sub; overflow: elide; }
+                                Text { text: ex.course; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.2; color: root.text_sub; overflow: elide; }
                             }
                         }
                     }
@@ -306,21 +308,24 @@ export component TasksView inherits Rectangle {
                 spacing: 12px;
 
                 TaskColumn {
-                    horizontal-stretch: 1; heading: "Today"; bucket_id: "today"; is_night: root.is_night;
+                    horizontal-stretch: 1; preferred-width: 0px; min-width: 0px;
+                    heading: "Today"; bucket_id: "today"; is_night: root.is_night;
                     items: root.today_items;
                     add_task(t, b) => { root.add_task(t, b, root.active_filter); }
                     toggle_task(id) => { root.toggle_task(id); }
                     delete_task(id) => { root.delete_task(id); }
                 }
                 TaskColumn {
-                    horizontal-stretch: 1; heading: "Tomorrow"; bucket_id: "tomorrow"; is_night: root.is_night;
+                    horizontal-stretch: 1; preferred-width: 0px; min-width: 0px;
+                    heading: "Tomorrow"; bucket_id: "tomorrow"; is_night: root.is_night;
                     items: root.tomorrow_items;
                     add_task(t, b) => { root.add_task(t, b, root.active_filter); }
                     toggle_task(id) => { root.toggle_task(id); }
                     delete_task(id) => { root.delete_task(id); }
                 }
                 TaskColumn {
-                    horizontal-stretch: 1; heading: "Upcoming"; bucket_id: "upcoming"; is_night: root.is_night;
+                    horizontal-stretch: 1; preferred-width: 0px; min-width: 0px;
+                    heading: "Upcoming"; bucket_id: "upcoming"; is_night: root.is_night;
                     items: root.upcoming_items;
                     add_task(t, b) => { root.add_task(t, b, root.active_filter); }
                     toggle_task(id) => { root.toggle_task(id); }

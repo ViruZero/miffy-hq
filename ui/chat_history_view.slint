@@ -34,7 +34,7 @@ export component ChatHistoryView inherits Rectangle {
             VerticalLayout {
                 spacing: 2px;
                 Text { text: "Chat History"; font-size: Typography.font-title; font-weight: 700; color: root.text_main; }
-                Text { text: "Your past conversations, saved only on this PC"; font-size: Typography.font-sm; color: root.text_sub; overflow: elide; }
+                Text { text: "Your past conversations, saved only on this PC"; font-family: Typography.font-body; font-size: Typography.font-sm; color: root.text_sub; overflow: elide; }
             }
 
             Rectangle {
@@ -46,7 +46,7 @@ export component ChatHistoryView inherits Rectangle {
                 }
                 TextInput {
                     x: 13px; width: parent.width - 26px; height: parent.height;
-                    vertical-alignment: center; font-size: Typography.font-body; color: root.text_main;
+                    vertical-alignment: center; font-size: Typography.font-body-size; color: root.text_main;
                     text <=> root.query;
                     edited => { root.set_query(root.query); }
                 }
@@ -66,7 +66,8 @@ export component ChatHistoryView inherits Rectangle {
                 }
                 Text {
                     text: root.query == "" ? "Say hello to one of your agents and the chat will show up here." : "Try another name, title, or message.";
-                    font-size: Typography.font-sm; color: root.text_sub;
+                    font-family: Typography.font-body;
+                    font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_sub;
                     horizontal-alignment: center; wrap: word-wrap;
                 }
             }
@@ -105,7 +106,7 @@ export component ChatHistoryView inherits Rectangle {
                                     spacing: 8px; alignment: start;
                                     Text {
                                         horizontal-stretch: 1; text: item.title;
-                                        font-size: Typography.font-body; font-weight: 700; color: root.text_main;
+                                        font-size: Typography.font-body-size; font-weight: 700; color: root.text_main;
                                         overflow: elide;
                                     }
                                     Rectangle {
@@ -119,7 +120,7 @@ export component ChatHistoryView inherits Rectangle {
                                         }
                                     }
                                 }
-                                Text { text: item.preview; font-size: Typography.font-sm; color: root.text_sub; overflow: elide; }
+                                Text { text: item.preview; font-family: Typography.font-body; font-size: Typography.font-sm; color: root.text_sub; overflow: elide; }
                             }
 
                             VerticalLayout {

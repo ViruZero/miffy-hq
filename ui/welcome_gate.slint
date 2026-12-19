@@ -24,7 +24,7 @@ component GateInput inherits VerticalLayout {
         }
         TextInput {
             x: 10px; width: parent.width - 20px; height: parent.height;
-            vertical-alignment: center; font-size: Typography.font-body; color: root.text_main;
+            vertical-alignment: center; font-size: Typography.font-body-size; color: root.text_main;
             input-type: root.is_password ? InputType.password : InputType.text;
             text <=> root.value;
         }
@@ -116,7 +116,7 @@ export component WelcomeGate inherits Rectangle {
                                 horizontal-stretch: 1;
                                 alignment: center; spacing: 2px;
                                 Text { text: "Welcome to Miffy HQ"; font-size: Typography.font-title; font-weight: 800; color: root.text_main; }
-                                Text { text: "Quick 2-step setup — everything stays on your PC"; font-size: Typography.font-sm; color: root.text_sub; overflow: elide; }
+                                Text { text: "Quick 2-step setup — everything stays on your PC"; font-family: Typography.font-body; font-size: Typography.font-sm; color: root.text_sub; overflow: elide; }
                             }
                         }
                         Rectangle {
@@ -178,7 +178,7 @@ export component WelcomeGate inherits Rectangle {
 
                     HorizontalLayout {
                         alignment: space-between;
-                        Text { text: "Pick a Profile Picture"; font-size: Typography.font-body; font-weight: 700; color: root.text_main; vertical-alignment: center; }
+                        Text { text: "Pick a Profile Picture"; font-size: Typography.font-body-size; font-weight: 700; color: root.text_main; vertical-alignment: center; }
                         Rectangle {
                             height: 36px; border-radius: 9px; background: root.bg_box; border-width: 1px; border-color: root.border_col;
                             TouchArea { mouse-cursor: pointer; clicked => { root.import_user_avatar(); } }
@@ -236,7 +236,7 @@ export component WelcomeGate inherits Rectangle {
                                     horizontal-stretch: 1;
                                     spacing: 2px;
                                     Text { text: "Get Your Free Groq AI Key (1 minute)"; font-size: 16px; font-weight: 700; color: root.accent_deep; wrap: word-wrap; }
-                                    Text { text: "Powers your AI companion, smart scheduling, and Notebook AI"; font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap; }
+                                    Text { text: "Powers your AI companion, smart scheduling, and Notebook AI"; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_sub; wrap: word-wrap; }
                                 }
                                 Rectangle {
                                     height: 36px; y: 3px; border-radius: 9px; background: root.accent;
@@ -248,9 +248,9 @@ export component WelcomeGate inherits Rectangle {
                                 }
                             }
                             Rectangle { height: 1px; background: root.border_col; }
-                            Text { text: "1. Click 'Open Groq Sign-Up ->' to open console.groq.com/keys in your browser."; font-size: Typography.font-sm; color: root.text_main; wrap: word-wrap; }
-                            Text { text: "2. Sign up free with Google, GitHub, or email (no credit card required)."; font-size: Typography.font-sm; color: root.text_main; wrap: word-wrap; }
-                            Text { text: "3. Click 'Create API Key', name it 'Miffy HQ', and copy the key (starts with gsk_)."; font-size: Typography.font-sm; color: root.text_main; wrap: word-wrap; }
+                            Text { text: "1. Click 'Open Groq Sign-Up ->' to open console.groq.com/keys in your browser."; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_main; wrap: word-wrap; }
+                            Text { text: "2. Sign up free with Google, GitHub, or email (no credit card required)."; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_main; wrap: word-wrap; }
+                            Text { text: "3. Click 'Create API Key', name it 'Miffy HQ', and copy the key (starts with gsk_)."; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.4; color: root.text_main; wrap: word-wrap; }
                         }
                     }
 
@@ -279,7 +279,7 @@ export component WelcomeGate inherits Rectangle {
                             VerticalLayout {
                                 alignment: center; spacing: 1px;
                                 Text { text: pr.lbl; font-size: Typography.font-sm; font-weight: 700; color: root.preset_id == pr.id ? #24352A : root.text_main; horizontal-alignment: center; overflow: elide; }
-                                Text { text: pr.sub; font-size: Typography.font-sm; color: root.preset_id == pr.id ? #24352A : root.text_sub; horizontal-alignment: center; overflow: elide; }
+                                Text { text: pr.sub; font-family: Typography.font-body; font-size: Typography.font-sm; color: root.preset_id == pr.id ? #24352A : root.text_sub; horizontal-alignment: center; overflow: elide; }
                             }
                         }
                     }
@@ -311,7 +311,7 @@ export component WelcomeGate inherits Rectangle {
                         border-radius: 8px; background: #B5533C22; border-width: 1px; border-color: #B5533C;
                         VerticalLayout {
                             padding: 9px;
-                            Text { text: root.error_text; font-size: Typography.font-sm; font-weight: 600; color: #B5533C; wrap: word-wrap; }
+                            Text { text: root.error_text; font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.4; font-weight: 500; color: #B5533C; wrap: word-wrap; }
                         }
                     }
 

@@ -69,8 +69,10 @@ export component ClassesPanel inherits Rectangle {
 
         if root.error_text != "" : Text {
             text: root.error_text;
+            font-family: Typography.font-body;
             font-size: Typography.font-sm;
-            font-weight: 600;
+            line-height-factor: 1.4;
+            font-weight: 500;
             color: root.error_col;
             wrap: word-wrap;
         }
@@ -99,7 +101,7 @@ export component ClassesPanel inherits Rectangle {
 
                         Text {
                             text: c.course_title;
-                            font-size: Typography.font-body;
+                            font-size: Typography.font-body-size;
                             font-weight: 700;
                             color: root.text_main;
                             vertical-alignment: center;
