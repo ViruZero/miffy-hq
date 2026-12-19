@@ -11,6 +11,16 @@ use std::process::{Command, Stdio};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
+pub mod beam;
+pub mod engine;
+pub mod heat_exchanger;
+pub mod mathsheet;
+pub mod pendulum;
+pub mod svg;
+pub mod svg_style;
+pub mod torsion;
+pub mod workbench;
+
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
@@ -487,6 +497,8 @@ fn browse_and_read_source_file() -> Option<(String, String)> {
 }
 
 pub fn wire_callbacks(ui: &MainWindow, ctrl: &Rc<RefCell<NotebookController>>, cfg: &Arc<Mutex<AppConfig>>) {
+    // Slice 1 deterministic Engineering Problem Workbench (self-contained global state).
+    workbench::wire(ui);
     {
         let (w, nb) = (ui.as_weak(), ctrl.clone());
         ui.on_nb_create(move |title| {

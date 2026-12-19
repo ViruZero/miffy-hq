@@ -1,4 +1,6 @@
-﻿export component ColorPicker inherits Rectangle {
+﻿import { Typography } from "typography.slint";
+
+export component ColorPicker inherits Rectangle {
     in property <bool> is_night: false;
     in property <float> hue: 22.0;
     in property <float> sat: 0.85;
@@ -24,10 +26,10 @@
         padding: 12px;
         spacing: 10px;
 
-        HorizontalLayout {
-            alignment: space-between;
-            Text { text: "Classic Miffy Shirt Color"; font-size: 12px; font-weight: 700; color: root.text_main; vertical-alignment: center; }
-            Text { text: "Drag box & hue bar or enter HEX"; font-size: 10px; color: root.text_sub; vertical-alignment: center; }
+        VerticalLayout {
+            spacing: 2px;
+            Text { text: "Classic Miffy Shirt Color"; font-size: Typography.font-body; font-weight: 700; color: root.text_main; }
+            Text { text: "Drag in the box or hue bar, or type a HEX code"; font-size: Typography.font-sm; color: root.text_sub; }
         }
 
         // Left Swatch + Right 2D Saturation / Brightness Gradient Box
@@ -133,23 +135,23 @@
 
             HorizontalLayout {
                 spacing: 6px;
-                Text { text: "HEX"; font-size: 11px; font-weight: 700; color: root.text_sub; vertical-alignment: center; }
+                Text { text: "HEX"; font-size: Typography.font-sm; font-weight: 700; color: root.text_sub; vertical-alignment: center; }
                 Rectangle {
-                    width: 106px; height: 30px; border-radius: 7px;
+                    width: 112px; height: 36px; border-radius: 8px;
                     background: root.is_night ? #1B253A : #FFFFFF;
                     border-width: 1px; border-color: root.border_col;
                     TextInput {
                         x: 8px; width: parent.width - 16px; height: parent.height;
-                        vertical-alignment: center; font-size: 12px; font-weight: 700; color: root.text_main;
+                        vertical-alignment: center; font-size: Typography.font-body; font-weight: 700; color: root.text_main;
                         text <=> root.hex_text;
                         accepted => { root.set_hex(root.hex_text); }
                     }
                 }
                 Rectangle {
-                    width: 54px; height: 30px; border-radius: 7px;
+                    width: 66px; height: 36px; border-radius: 8px;
                     background: root.is_night ? #243352 : #E8DAC5;
                     TouchArea { mouse-cursor: pointer; clicked => { root.set_hex(root.hex_text); } }
-                    Text { text: "Apply"; font-size: 11px; font-weight: 700; color: root.text_main; horizontal-alignment: center; vertical-alignment: center; }
+                    Text { text: "Apply"; font-size: Typography.font-sm; font-weight: 700; color: root.text_main; horizontal-alignment: center; vertical-alignment: center; }
                 }
             }
 
@@ -164,7 +166,7 @@
                     { hex: "#F2C94C", col: #F2C94C },
                     { hex: "#3A3F4B", col: #3A3F4B },
                 ] : Rectangle {
-                    width: 22px; height: 22px; y: 4px; border-radius: 11px;
+                    width: 24px; height: 24px; y: 6px; border-radius: 12px;
                     background: preset.col;
                     border-width: 1.5px; border-color: root.border_col;
                     TouchArea { mouse-cursor: pointer; clicked => { root.set_hex(preset.hex); } }

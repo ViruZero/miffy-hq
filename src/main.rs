@@ -6,6 +6,7 @@ mod audio_player;
 mod bots_ssh;
 mod calendar;
 mod calendar_sync;
+mod classes;
 mod config;
 mod connections;
 mod crayon_fill;
@@ -81,7 +82,8 @@ fn apply_display_settings(w: &MainWindow, win_cfg: &config::WindowConfig) {
             let scale = w.window().scale_factor().max(1.0);
             let mut pw = lw * scale;
             let mut ph = lh * scale;
-            if let Some(m) = window::find_top_monitor() {
+            if let Some(choice) = window::find_secondary_monitor() {
+                let m = choice.rect;
                 pw = pw.min(m.width as f32);
                 ph = ph.min(m.height as f32);
             }
@@ -92,13 +94,9 @@ fn apply_display_settings(w: &MainWindow, win_cfg: &config::WindowConfig) {
         }
         _ => {
             w.window().set_fullscreen(false);
-            if win_cfg.monitor_preference == "top" {
-                if let Some(m) = window::find_top_monitor() {
-                    w.window().set_position(PhysicalPosition::new(m.left, m.top));
-                    w.window().set_size(PhysicalSize::new(
-                        m.width as u32,
-                        m.height.max(620) as u32,
-                    ));
+            if win_cfg.snaps_to_secondary() {
+                if let Some(choice) = window::find_secondary_monitor() {
+                    fit_window_to_monitor(w, choice.rect);
                 }
             }
             // Windowed Fullscreen keeps the native titlebar and opens
@@ -159,16 +157,34 @@ fn save_window_mode(
     g.window.clone()
 }
 
-fn apply_top_monitor(w: &MainWindow) {
+/// Move and fit the window into a display's work area (`rcWork`, physical
+/// pixels). Keeps at least the 960x620 minimum window size.
+fn fit_window_to_monitor(w: &MainWindow, m: window::MonitorRect) {
+    w.window().set_position(PhysicalPosition::new(m.left, m.top));
+    w.window().set_size(PhysicalSize::new(m.width.max(960) as u32, m.height.max(620) as u32));
+}
+
+/// Fit the window into the chosen display's work area (`rcWork`) and maximize
+/// it. Picks the first non-primary display wherever it sits. With only one
+/// display connected, falls back to the primary display and reports that.
+fn apply_secondary_monitor(w: &MainWindow) {
     w.window().set_fullscreen(false);
     w.set_fullscreen_active(false);
-    if let Some(m) = window::find_top_monitor() {
-        w.window().set_position(PhysicalPosition::new(m.left, m.top));
-        w.window().set_size(PhysicalSize::new(m.width as u32, m.height.max(620) as u32));
-        w.window().set_maximized(true);
-        w.set_monitor_info(SharedString::from(format!("Top monitor snapped ({}x{} at {}, {})", m.width, m.height, m.left, m.top)));
-    } else {
-        w.set_monitor_info(SharedString::from("Primary display (default window size)"));
+    match window::find_secondary_monitor() {
+        Some(choice) => {
+            let m = choice.rect;
+            fit_window_to_monitor(w, m);
+            w.window().set_maximized(true);
+            let msg = if choice.is_secondary {
+                format!("2nd monitor snapped ({}x{} at {}, {})", m.width, m.height, m.left, m.top)
+            } else {
+                format!("Only one display found — snapped to the primary monitor ({}x{} at {}, {})", m.width, m.height, m.left, m.top)
+            };
+            w.set_monitor_info(SharedString::from(msg));
+        }
+        None => {
+            w.set_monitor_info(SharedString::from("No display was detected — keeping the current window position"));
+        }
     }
 }
 
@@ -298,6 +314,8 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
     let tasks_ctrl = Rc::new(RefCell::new(TasksController::new(db_path.clone())));
     let sticky_ctrl = Rc::new(RefCell::new(StickyController::new(db_path.clone())));
     let nb_ctrl = Rc::new(RefCell::new(NotebookController::new(db_path.clone())));
+    // Startup cleanup for expired Classes runs inside the controller constructor.
+    let classes_ctrl = Rc::new(RefCell::new(classes::ClassesController::new(db_path.clone())));
 
     let ui = MainWindow::new().expect("Failed to initialize Slint MainWindow");
     {
@@ -311,6 +329,7 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
         ui.set_ai_groq_model(c.assistant.groq_model.clone().into());
         ui.set_ai_ollama_url(c.assistant.ollama_url.clone().into());
         ui.set_ai_ollama_model(c.assistant.ollama_model.clone().into());
+        ui.set_school_name(c.classes.school_name.clone().into());
         ui.set_display_mode(c.window.display_mode.clone().into());
         ui.set_window_resolution(c.window.resolution.clone().into());
         let start_night = c.theme.auto_switch
@@ -333,6 +352,7 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
     tasks_ctrl.borrow().apply_to_ui(&ui);
     sticky_ctrl.borrow().attach_models(&ui);
     nb_ctrl.borrow_mut().apply_to_ui(&ui);
+    classes_ctrl.borrow().apply_to_ui(&ui);
     ui.set_start_at_login(window::is_startup_enabled());
 
     if let Ok(icon_img) = slint::Image::load_from_path(Path::new("assets/app_icon.png")) {
@@ -363,6 +383,7 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
     sticky_wall::wire_callbacks(&ui, &sticky_ctrl);
     studio::wire_callbacks(&ui, &cfg, &config_path, &shared_bots, &studio_agent_idx);
     notebook::wire_callbacks(&ui, &nb_ctrl, &cfg);
+    classes::wire_callbacks(&ui, &classes_ctrl, &cfg);
     {
         let tc = tasks_ctrl.clone();
         calendar::wire_callbacks(&ui, &cal_ctrl, Rc::new(move |u| tc.borrow().apply_to_ui(u)), db_path.clone());
@@ -600,13 +621,13 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
     }
     {
         let (w, c, p) = (ui.as_weak(), cfg.clone(), config_path.clone());
-        ui.on_snap_top_monitor(move || {
+        ui.on_snap_second_monitor(move || {
             let Some(u) = w.upgrade() else { return; };
             // Snapping uses a normal maximized window, so the saved mode follows
             // it instead of restoring fullscreen on the next start.
             let win_cfg = save_window_mode(&c, &p, "borderless", None, Some(true));
             u.set_display_mode(win_cfg.display_mode.into());
-            apply_top_monitor(&u);
+            apply_secondary_monitor(&u);
         });
     }
     {
@@ -716,6 +737,22 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
                 config::save_config(&g, &p);
             }
             if let Some(u) = w.upgrade() { u.set_ai_status(SharedString::from(format!("Saved ({})", prov))); }
+        });
+    }
+    // Optional School / University setting used by the Classes importer.
+    {
+        let (w, c, p) = (ui.as_weak(), cfg.clone(), config_path.clone());
+        ui.on_save_school_name(move |name| {
+            let clean = name.trim().to_string();
+            {
+                let mut g = c.lock().unwrap();
+                g.classes.school_name = clean.clone();
+                config::save_config(&g, &p);
+            }
+            if let Some(u) = w.upgrade() {
+                u.set_school_name(SharedString::from(clean));
+                u.set_school_status(SharedString::from("Saved"));
+            }
         });
     }
     // Chat & Multi-Backend Routing
@@ -922,6 +959,39 @@ fn run_app(updater_window: Option<UpdaterWindow>) {
                 if theme_flipped {
                     sc.borrow_mut().apply_to_ui(&u);
                     studio::apply_studio_to_ui(&u, &snap_cfg, sidx.get());
+                }
+            }
+        });
+    }
+
+    // Daily Classes cleanup: runs the expiration cascade at most once per local
+    // day (checked every 30 minutes so midnight and sleep/wake are covered).
+    // A failed pass is retried on the next tick, and the initial marker is
+    // yesterday so a failed startup cleanup is retried shortly after launch.
+    let classes_cleanup_timer = Timer::default();
+    let last_class_cleanup_day = Rc::new(Cell::new(Local::now().date_naive() - chrono::Duration::days(1)));
+    {
+        let (w, cc, cal, tc, db, last_day) = (
+            ui.as_weak(),
+            classes_ctrl.clone(),
+            cal_ctrl.clone(),
+            tasks_ctrl.clone(),
+            db_path.clone(),
+            last_class_cleanup_day.clone(),
+        );
+        classes_cleanup_timer.start(TimerMode::Repeated, Duration::from_secs(30 * 60), move || {
+            let today = Local::now().date_naive();
+            if today <= last_day.get() {
+                return;
+            }
+            if let Ok(removed) = classes::store::cleanup_expired(&db, today) {
+                last_day.set(today);
+                if !removed.is_empty() {
+                    if let Some(u) = w.upgrade() {
+                        cc.borrow().apply_to_ui(&u);
+                        cal.borrow().apply_to_ui(&u);
+                        tc.borrow().apply_to_ui(&u);
+                    }
                 }
             }
         });

@@ -1,0 +1,926 @@
+import { FormulaItem, CheckpointRow, MenuOption, StepPill } from "types.slint";
+import { Typography } from "typography.slint";
+// The handwritten math-sheet SVGs (src/notebook/mathsheet.rs) use Kalam.
+// Importing the faces here embeds them so Slint's SVG renderer can find the
+// family. No Slint UI text uses Kalam; all UI chrome is Plus Jakarta Sans.
+import "../assets/fonts/Kalam-Regular.ttf";
+import "../assets/fonts/Kalam-Bold.ttf";
+
+// Deterministic Slice 1 Engineering Problem Workbench — problem-first redesign.
+// One shared step-by-step visual engine powers:
+//   - Default practice view: problem statement + large clean 2D diagram (left),
+//     "Your Answers" panel with large numeric inputs (right). The step-by-step
+//     walkthrough is hidden until the user opens "Step-by-Step Help".
+//   - Mock Exam toggle: steps and hints stay hidden; all-correct triggers the
+//     celebration overlay, any wrong answer auto-opens the walkthrough at the
+//     linked step of the first missed checkpoint (with a diagnostic callout).
+// The walkthrough renders each step's equations as a handwritten Kalam
+// engineering-pad math sheet (procedural SVG with stacked fractions and
+// highlighter bands) plus shaded textbook 2D diagrams.
+export global WorkbenchState {
+    in-out property <bool> use_us: false;
+    in-out property <string> seed_text: "Seed 1000";
+    in-out property <string> course_name: "";
+    in-out property <string> archetype_name: "";
+    in-out property <string> menu_label: "";
+    in-out property <string> unit_system: "SI";
+    in-out property <string> prompt_text: "";
+    in-out property <[FormulaItem]> formulas: [];
+    in-out property <[CheckpointRow]> checkpoint_rows: [];
+    in-out property <[MenuOption]> menu_items: [];
+    in-out property <[StepPill]> step_pills: [];
+    in-out property <image> setup_light;
+    in-out property <image> setup_dark;
+    in-out property <image> step_light;
+    in-out property <image> step_dark;
+    in-out property <image> math_sheet_light;
+    in-out property <image> math_sheet_dark;
+
+    // Mode + walkthrough state
+    in-out property <int> mode: 0;            // 0 practice, 1 mock exam
+    in-out property <bool> exam_passed: false;
+    in-out property <bool> remediation: false;
+    in-out property <bool> celebrating: false;
+    in-out property <bool> help_open: false;
+    in-out property <bool> show_walkthrough: false;
+    in-out property <int> row_variant: 0;     // 0 practice, 1 exam pre-submit, 2 locked results
+    in-out property <int> active_step_number: 1;
+    in-out property <int> step_count: 0;
+    in-out property <string> active_step_explanation: "";
+    in-out property <bool> can_prev: false;
+    in-out property <bool> can_next: false;
+    in-out property <string> callout_text: "";
+    in-out property <bool> has_callout: false;
+    in-out property <string> diagram_caption: "Problem Diagram";
+    in-out property <string> checkpoint_header_text: "";
+    in-out property <string> check_button_label: "Check Answers";
+    in-out property <bool> all_solved: false;
+    in-out property <string> practice_feedback: "";
+    in-out property <string> stats_text: "Exam Streak: 0 | Solved: 0";
+    in-out property <int> banner_kind: 0;     // 0 none, 1 success, 2 review/remediation
+    in-out property <string> banner_title: "";
+    in-out property <string> banner_text: "";
+    in-out property <string> banner_button: "";
+    in-out property <float> celebrate_phase: 0.0;
+    in-out property <string> celebrate_title: "";
+    in-out property <string> celebrate_sub: "";
+    in-out property <string> celebrate_streak_text: "";
+    in-out property <bool> formula_open: false;
+
+    callback select_archetype(int);
+    callback set_unit(bool);
+    callback new_problem();
+    callback next_problem();
+    callback retry_fresh();
+    callback select_mode(int);
+    callback toggle_help();
+    callback select_step(int);
+    callback step_delta(int);
+    callback answer_changed(int, string);
+    callback check_all();
+    callback toggle_hint(int);
+    callback submit_exam();
+    callback celebration_finished();
+}
+
+// ---------- Single slim top toolbar ----------
+component WbToolbar inherits Rectangle {
+    in property <bool> is_night: false;
+    in property <bool> menu_open: false;
+    callback toggle_menu();
+
+    property <color> c_canvas: root.is_night ? #141923 : #FBF7F0;
+    property <color> c_card: root.is_night ? #202736 : #F5EDE0;
+    property <color> c_border: root.is_night ? #313B4F : #D9CBB6;
+    property <color> c_text: root.is_night ? #F3F4F6 : #2B2620;
+    property <color> c_muted: root.is_night ? #9BA4B5 : #6B6155;
+    property <color> c_amber: root.is_night ? #F2B035 : #C98212;
+    property <color> c_amber_ink: root.is_night ? #F2B035 : #8A5706;
+    property <color> c_amber_on: root.is_night ? #141923 : #2B2620;
+    property <color> c_amber_soft: root.is_night ? #332A19 : #FBEFD9;
+
+    height: 46px; border-radius: 12px; background: root.c_card; border-width: 1px; border-color: root.c_border;
+    HorizontalLayout {
+        padding-left: 7px; padding-right: 7px; spacing: 6px; alignment: start;
+
+        // Course + archetype selector dropdown.
+        Rectangle {
+            horizontal-stretch: 1; height: 34px; y: 5px; border-radius: 9px;
+            background: root.menu_open ? root.c_amber_soft : root.c_canvas;
+            border-width: 1px; border-color: root.menu_open ? root.c_amber : root.c_border;
+            TouchArea { mouse-cursor: pointer; clicked => { root.toggle_menu(); } }
+            HorizontalLayout {
+                padding-left: 11px; padding-right: 9px; spacing: 6px;
+                Text { text: WorkbenchState.menu_label; font-size: Typography.font-sm; font-weight: 700; color: root.c_text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                Text { text: "▾"; font-size: Typography.font-sm; font-weight: 800; color: root.c_muted; vertical-alignment: center; }
+            }
+        }
+
+        // Compact SI / US toggle.
+        Rectangle {
+            height: 34px; y: 5px; border-radius: 9px; background: root.c_canvas; border-width: 1px; border-color: root.c_border;
+            HorizontalLayout {
+                padding: 2px; spacing: 2px;
+                Rectangle {
+                    width: 34px; height: 28px; border-radius: 7px;
+                    background: !WorkbenchState.use_us ? root.c_amber : transparent;
+                    TouchArea { mouse-cursor: pointer; clicked => { WorkbenchState.set_unit(false); } }
+                    Text { text: "SI"; font-size: Typography.font-sm; font-weight: 800; color: !WorkbenchState.use_us ? root.c_amber_on : root.c_muted; horizontal-alignment: center; vertical-alignment: center; }
+                }
+                Rectangle {
+                    width: 35px; height: 28px; border-radius: 7px;
+                    background: WorkbenchState.use_us ? root.c_amber : transparent;
+                    TouchArea { mouse-cursor: pointer; clicked => { WorkbenchState.set_unit(true); } }
+                    Text { text: "US"; font-size: Typography.font-sm; font-weight: 800; color: WorkbenchState.use_us ? root.c_amber_on : root.c_muted; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+        }
+
+        // Mock Exam toggle.
+        Rectangle {
+            height: 34px; y: 5px; border-radius: 9px;
+            background: WorkbenchState.mode == 1 ? root.c_amber_soft : root.c_canvas;
+            border-width: 1px; border-color: WorkbenchState.mode == 1 ? root.c_amber : root.c_border;
+            TouchArea { mouse-cursor: pointer; clicked => { WorkbenchState.select_mode(WorkbenchState.mode == 1 ? 0 : 1); } }
+            HorizontalLayout {
+                padding-left: 9px; padding-right: 11px; spacing: 7px;
+                Rectangle {
+                    width: 28px; height: 16px; y: 9px; border-radius: 8px;
+                    background: WorkbenchState.mode == 1 ? root.c_amber : root.c_border;
+                    Rectangle {
+                        x: WorkbenchState.mode == 1 ? 14px : 2px; y: 2px; width: 12px; height: 12px; border-radius: 6px;
+                        background: WorkbenchState.mode == 1 ? root.c_amber_on : (root.is_night ? #202736 : #FBF7F0);
+                        animate x { duration: 140ms; easing: ease-out; }
+                    }
+                }
+                Text { text: "Mock Exam"; font-size: Typography.font-sm; font-weight: 800; color: WorkbenchState.mode == 1 ? root.c_amber_ink : root.c_text; vertical-alignment: center; }
+            }
+        }
+
+        // Formulas drawer toggle.
+        Rectangle {
+            height: 34px; y: 5px; border-radius: 9px;
+            background: WorkbenchState.formula_open ? root.c_amber : root.c_canvas;
+            border-width: 1px; border-color: WorkbenchState.formula_open ? root.c_amber : root.c_border;
+            TouchArea { mouse-cursor: pointer; clicked => { WorkbenchState.formula_open = !WorkbenchState.formula_open; } }
+            HorizontalLayout {
+                padding-left: 11px; padding-right: 11px;
+                Text { text: "Formulas"; font-size: Typography.font-sm; font-weight: 800; color: WorkbenchState.formula_open ? root.c_amber_on : root.c_text; vertical-alignment: center; }
+            }
+        }
+
+        // New Problem.
+        Rectangle {
+            height: 34px; y: 5px; border-radius: 9px; background: root.c_amber;
+            TouchArea { mouse-cursor: pointer; clicked => { WorkbenchState.new_problem(); } }
+            HorizontalLayout {
+                padding-left: 12px; padding-right: 12px;
+                Text { text: "New Problem"; font-size: Typography.font-sm; font-weight: 800; color: root.c_amber_on; vertical-alignment: center; }
+            }
+        }
+    }
+}
+
+// ---------- Left column: full readable problem statement ----------
+component WbProblemCard inherits Rectangle {
+    in property <bool> is_night: false;
+    property <color> c_card: root.is_night ? #202736 : #F5EDE0;
+    property <color> c_border: root.is_night ? #313B4F : #D9CBB6;
+    property <color> c_text: root.is_night ? #F3F4F6 : #2B2620;
+
+    border-radius: 12px; background: root.c_card; border-width: 1px; border-color: root.c_border;
+    VerticalLayout {
+        padding-left: 16px; padding-right: 16px; padding-top: 12px; padding-bottom: 13px; spacing: 6px;
+        Text { text: WorkbenchState.prompt_text; font-size: Typography.font-body; line-height-factor: 1.35; color: root.c_text; wrap: word-wrap; }
+    }
+}
+
+// ---------- Left column: large clean 2D problem diagram (no spoilers) ----------
+component WbDiagramCard inherits Rectangle {
+    in property <bool> is_night: false;
+    in property <length> diagram_h: 336px;
+    property <color> c_canvas: root.is_night ? #141923 : #FBF7F0;
+    property <color> c_card: root.is_night ? #202736 : #F5EDE0;
+    property <color> c_border: root.is_night ? #313B4F : #D9CBB6;
+    property <color> c_muted: root.is_night ? #9BA4B5 : #6B6155;
+
+    border-radius: 12px; background: root.c_card; border-width: 1px; border-color: root.c_border;
+    VerticalLayout {
+        padding: 10px; spacing: 6px;
+        HorizontalLayout {
+            height: 24px; spacing: 6px;
+            Text { text: WorkbenchState.diagram_caption; font-size: Typography.font-sm; font-weight: 800; color: root.c_muted; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        }
+        Rectangle {
+            height: root.diagram_h; border-radius: 10px; background: root.c_canvas; border-width: 1px; border-color: root.c_border; clip: true;
+            Image {
+                x: 0px; y: 0px; width: 100%; height: 100%;
+                source: root.is_night ? WorkbenchState.setup_dark : WorkbenchState.setup_light;
+                image-fit: contain;
+            }
+        }
+    }
+}
+
+// ---------- One "Your Answers" row: symbol badge, large input, unit badge, hint ----------
+component WbAnswerRow inherits Rectangle {
+    in property <CheckpointRow> item;
+    in property <bool> is_night: false;
+    in property <int> variant: 0; // 0 practice, 1 exam pre-submit, 2 locked results
+
+    property <color> c_canvas: root.is_night ? #141923 : #FBF7F0;
+    property <color> c_card: root.is_night ? #202736 : #F5EDE0;
+    property <color> c_field: root.is_night ? #171E2C : #FFFDF8;
+    property <color> c_border: root.is_night ? #313B4F : #D9CBB6;
+    property <color> c_text: root.is_night ? #F3F4F6 : #2B2620;
+    property <color> c_muted: root.is_night ? #9BA4B5 : #6B6155;
+    property <color> c_amber: root.is_night ? #F2B035 : #C98212;
+    property <color> c_amber_ink: root.is_night ? #F2B035 : #8A5706;
+    property <color> c_amber_on: root.is_night ? #141923 : #2B2620;
+    property <color> c_green: root.is_night ? #48BB78 : #2F855A;
+    property <color> c_green_on: root.is_night ? #141923 : #FFFFFF;
+    property <color> c_badge: root.is_night ? #2A3346 : #EFE6D6;
+
+    property <bool> ok: root.item.status == 1;
+    property <bool> wrong: root.item.status == 2;
+    property <bool> active: root.item.current && root.item.status == 0 && root.variant == 0;
+    property <bool> frozen: root.variant == 2 || root.item.locked;
+    property <bool> show_hint_btn: !root.ok && root.variant != 1;
+    property <bool> field_focus: answer_field.has-focus && !root.frozen;
+
+    border-radius: 12px;
+    background: root.ok ? (root.is_night ? #1B3327 : #EEF6F0) : root.c_canvas;
+    border-width: 1.5px;
+    border-color: root.ok ? root.c_green : (root.wrong ? root.c_amber : (root.active ? root.c_amber : root.c_border));
+    VerticalLayout {
+        padding-left: 11px; padding-right: 11px; padding-top: 9px; padding-bottom: 10px; spacing: 7px;
+
+        // Header row: number/symbol badge, label, inline status badge.
+        HorizontalLayout {
+            height: 28px; spacing: 8px;
+            Rectangle {
+                height: 28px; border-radius: 7px;
+                background: root.ok ? root.c_green : (root.wrong || root.active ? root.c_amber : root.c_badge);
+                HorizontalLayout {
+                    padding-left: 8px; padding-right: 8px;
+                    Text {
+                        text: root.item.symbol; font-size: Typography.font-body; font-weight: 700;
+                        color: root.ok ? root.c_green_on : ((root.wrong || root.active) ? root.c_amber_on : root.c_text);
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            Text { text: root.item.label; font-size: Typography.font-sm; font-weight: 600; color: root.c_muted; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            if root.ok : Rectangle {
+                height: 26px; y: 1px; border-radius: 13px;
+                background: root.is_night ? #48BB7826 : #2F855A18; border-width: 1px; border-color: root.c_green;
+                HorizontalLayout {
+                    padding-left: 9px; padding-right: 10px; spacing: 4px;
+                    Text { text: "✓"; font-size: Typography.font-sm; font-weight: 800; color: root.c_green; vertical-alignment: center; }
+                    Text { text: "Correct"; font-size: Typography.font-sm; font-weight: 800; color: root.c_green; vertical-alignment: center; }
+                }
+            }
+            if root.wrong : Rectangle {
+                height: 26px; y: 1px; border-radius: 13px;
+                background: root.is_night ? #F2B03526 : #C9821218; border-width: 1px; border-color: root.c_amber;
+                HorizontalLayout {
+                    padding-left: 9px; padding-right: 10px; spacing: 4px;
+                    Text { text: root.variant == 2 ? "✗" : "↻"; font-size: Typography.font-sm; font-weight: 800; color: root.c_amber_ink; vertical-alignment: center; }
+                    Text { text: root.variant == 2 ? "Missed" : "Not yet"; font-size: Typography.font-sm; font-weight: 800; color: root.c_amber_ink; vertical-alignment: center; }
+                }
+            }
+        }
+
+        // Large comfortable numeric input (46 px tall, 19 px type, crisp focus border) + unit badge.
+        HorizontalLayout {
+            height: 46px; spacing: 8px;
+            Rectangle {
+                horizontal-stretch: 1; height: 46px; border-radius: 10px;
+                background: root.c_field;
+                border-width: root.field_focus ? 2px : 1.5px;
+                border-color: root.field_focus ? root.c_amber : (root.ok ? root.c_green : (root.wrong ? root.c_amber : root.c_border));
+                if root.item.answer == "" : Text {
+                    x: 13px; height: parent.height; vertical-alignment: center;
+                    text: root.variant == 1 ? "Enter value..." : "Type your value...";
+                    font-size: Typography.font-sm; color: root.c_muted; opacity: 0.75;
+                }
+                answer_field := TextInput {
+                    x: 12px; y: 1px; width: parent.width - 94px; height: parent.height - 2px;
+                    vertical-alignment: center; font-size: Typography.font-input; font-weight: 700; color: root.c_text;
+                    read-only: root.frozen;
+                    text: root.item.answer;
+                    accepted => { if (root.variant == 0 && !root.frozen) { WorkbenchState.check_all(); } }
+                    edited => { if (!root.frozen) { WorkbenchState.answer_changed(root.item.index, self.text); } }
+                }
+                Rectangle {
+                    x: parent.width - 76px; y: 9px; width: 66px; height: 28px; border-radius: 7px;
+                    background: root.ok ? (root.is_night ? #1B3327 : #DFF0E5) : root.c_canvas;
+                    border-width: 1px; border-color: root.ok ? root.c_green : root.c_border;
+                    Text {
+                        text: root.item.unit; font-size: Typography.font-sm; font-weight: 800;
+                        color: root.ok ? root.c_green : root.c_muted;
+                        horizontal-alignment: center; vertical-alignment: center;
+                    }
+                }
+            }
+            if root.show_hint_btn : Rectangle {
+                width: 64px; height: 46px; border-radius: 10px;
+                background: root.item.show_hint ? root.c_amber : root.c_card;
+                border-width: 1px; border-color: root.item.show_hint ? root.c_amber : root.c_border;
+                TouchArea { mouse-cursor: pointer; clicked => { WorkbenchState.toggle_hint(root.item.index); } }
+                Text {
+                    text: root.item.show_hint ? "Hide" : "Hint";
+                    font-size: Typography.font-sm; font-weight: 800;
+                    color: root.item.show_hint ? root.c_amber_on : root.c_muted;
+                    horizontal-alignment: center; vertical-alignment: center;
+                }
+            }
+        }
+
+        // Collapsible hint (hidden during the exam).
+        if root.item.show_hint && root.variant != 1 : Rectangle {
+            border-radius: 8px; background: root.is_night ? #141923 : #FFFDF8; border-width: 1px; border-color: root.c_border;
+            VerticalLayout {
+                padding: 8px; spacing: 2px;
+                Text { text: "HINT"; font-size: Typography.font-sm; font-weight: 800; color: root.c_amber_ink; }
+                Text { text: root.item.hint; font-size: Typography.font-sm; line-height-factor: 1.35; color: root.c_text; wrap: word-wrap; }
+            }
+        }
+    }
+}
+
+// ---------- Right column: "Your Answers" panel with primary + help buttons ----------
+component WbAnswersCard inherits Rectangle {
+    in property <bool> is_night: false;
+    callback claim_focus();
+    property <color> c_canvas: root.is_night ? #141923 : #FBF7F0;
+    property <color> c_card: root.is_night ? #202736 : #F5EDE0;
+    property <color> c_border: root.is_night ? #313B4F : #D9CBB6;
+    property <color> c_text: root.is_night ? #F3F4F6 : #2B2620;
+    property <color> c_muted: root.is_night ? #9BA4B5 : #6B6155;
+    property <color> c_amber: root.is_night ? #F2B035 : #C98212;
+    property <color> c_amber_ink: root.is_night ? #F2B035 : #8A5706;
+    property <color> c_amber_on: root.is_night ? #141923 : #2B2620;
+    property <color> c_amber_soft: root.is_night ? #332A19 : #FBEFD9;
+    property <color> c_green: root.is_night ? #48BB78 : #2F855A;
+    property <color> c_green_on: root.is_night ? #141923 : #FFFFFF;
+
+    border-radius: 12px; background: root.c_card; border-width: 1px; border-color: root.c_border;
+    VerticalLayout {
+        padding: 14px; spacing: 9px;
+
+        HorizontalLayout {
+            height: 30px; spacing: 8px;
+            Text { text: "Your Answers"; font-size: Typography.font-title; font-weight: 800; color: root.c_text; vertical-alignment: center; horizontal-stretch: 1; }
+            Rectangle {
+                height: 26px; y: 2px; border-radius: 13px; background: root.c_canvas; border-width: 1px; border-color: root.c_border;
+                HorizontalLayout {
+                    padding-left: 10px; padding-right: 10px;
+                    Text { text: WorkbenchState.checkpoint_header_text; font-size: Typography.font-sm; font-weight: 700; color: root.c_muted; vertical-alignment: center; }
+                }
+            }
+        }
+
+        if WorkbenchState.row_variant == 1 : Text {
+            text: "Steps and hints stay hidden during the exam. If any answer misses, the walkthrough opens at your first missed step.";
+            font-size: Typography.font-sm; line-height-factor: 1.35; color: root.c_muted; wrap: word-wrap;
+        }
+
+        for r in WorkbenchState.checkpoint_rows : WbAnswerRow {
+            item: r;
+            is_night: root.is_night;
+            variant: WorkbenchState.row_variant;
+        }
+
+        // Practice footer: primary Check Answers + prominent Step-by-Step Help toggle.
+        if WorkbenchState.row_variant == 0 : VerticalLayout {
+            spacing: 7px;
+            if WorkbenchState.practice_feedback != "" : Text { text: WorkbenchState.practice_feedback; font-size: Typography.font-sm; line-height-factor: 1.35; font-weight: 600; color: root.c_muted; wrap: word-wrap; }
+            Rectangle {
+                height: 46px; border-radius: 10px;
+                background: WorkbenchState.all_solved ? root.c_green : root.c_amber;
+                drop-shadow-blur: 9px; drop-shadow-offset-y: 3px;
+                drop-shadow-color: WorkbenchState.all_solved ? #00000000 : (root.is_night ? #F2B03530 : #C9821240);
+                TouchArea { mouse-cursor: pointer; clicked => { WorkbenchState.check_all(); } }
+                HorizontalLayout {
+                    alignment: center; padding-left: 14px; padding-right: 14px; spacing: 7px;
+                    Text {
+                        text: WorkbenchState.check_button_label; font-size: Typography.font-btn; font-weight: 800;
+                        color: WorkbenchState.all_solved ? root.c_green_on : root.c_amber_on;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            Rectangle {
+                height: 46px; border-radius: 10px;
+                background: WorkbenchState.help_open ? root.c_canvas : root.c_amber_soft;
+                border-width: 1.5px; border-color: root.c_amber;
+                TouchArea { mouse-cursor: pointer; clicked => { WorkbenchState.toggle_help(); root.claim_focus(); } }
+                HorizontalLayout {
+                    alignment: center; padding-left: 12px; padding-right: 12px; spacing: 7px;
+                    // Same font family, weight and size as the Check Answers button.
+                    Text {
+                        text: WorkbenchState.help_open ? "Hide Step-by-Step Help" : "Step-by-Step Help";
+                        font-size: Typography.font-btn; font-weight: 800; color: root.c_amber_ink; vertical-alignment: center;
+                    }
+                    Text { text: WorkbenchState.help_open ? "▴" : "▾"; font-size: Typography.font-btn; font-weight: 800; color: root.c_amber_ink; vertical-alignment: center; }
+                }
+            }
+        }
+
+        // Exam pre-submit footer: prominent Submit Exam Answers.
+        if WorkbenchState.row_variant == 1 : VerticalLayout {
+            spacing: 5px;
+            Rectangle {
+                height: 48px; border-radius: 10px; background: root.c_amber;
+                drop-shadow-blur: 10px; drop-shadow-offset-y: 3px; drop-shadow-color: root.is_night ? #F2B0353A : #C9821248;
+                TouchArea { mouse-cursor: pointer; clicked => { WorkbenchState.submit_exam(); } }
+                HorizontalLayout {
+                    alignment: center; spacing: 8px;
+                    Text { text: "Submit Exam Answers"; font-size: Typography.font-btn; font-weight: 800; color: root.c_amber_on; vertical-alignment: center; }
+                    Text { text: "→"; font-size: Typography.font-btn; font-weight: 800; color: root.c_amber_on; vertical-alignment: center; }
+                }
+            }
+            Text {
+                text: "Blank or out-of-tolerance answers count as missed. Tolerance: ±2% (or ±0.05 for values below 1).";
+                font-size: Typography.font-sm; line-height-factor: 1.35; color: root.c_muted; horizontal-alignment: center; wrap: word-wrap;
+            }
+        }
+
+        // Locked results footer.
+        if WorkbenchState.row_variant == 2 : VerticalLayout {
+            spacing: 7px;
+            Text {
+                text: WorkbenchState.exam_passed
+                    ? "All checkpoints exact. Your answers are locked; start the next problem from the banner above."
+                    : "Your answers are locked in review mode. Missed checkpoints keep a Hint button; follow the unlocked walkthrough on the left.";
+                font-size: Typography.font-sm; line-height-factor: 1.35; color: root.c_muted; wrap: word-wrap;
+            }
+            if WorkbenchState.remediation : Rectangle {
+                height: 46px; border-radius: 10px;
+                background: WorkbenchState.help_open ? root.c_canvas : root.c_amber_soft;
+                border-width: 1.5px; border-color: root.c_amber;
+                TouchArea { mouse-cursor: pointer; clicked => { WorkbenchState.toggle_help(); root.claim_focus(); } }
+                HorizontalLayout {
+                    alignment: center; padding-left: 12px; padding-right: 12px; spacing: 6px;
+                    Text {
+                        text: WorkbenchState.help_open ? "Hide Step-by-Step Help" : "Open Step-by-Step Help";
+                        font-size: Typography.font-btn; font-weight: 800; color: root.c_amber_ink; vertical-alignment: center;
+                    }
+                    Text { text: WorkbenchState.help_open ? "▴" : "▾"; font-size: Typography.font-btn; font-weight: 800; color: root.c_amber_ink; vertical-alignment: center; }
+                }
+            }
+        }
+    }
+}
+
+// ---------- Persistent outcome banner (success or remediation review) ----------
+component WbBanner inherits Rectangle {
+    in property <int> kind: 1; // 1 success, 2 review
+    in property <string> title: "";
+    in property <string> body: "";
+    in property <string> button_label: "";
+    in property <bool> is_night: false;
+    property <color> c_text: root.is_night ? #F3F4F6 : #2B2620;
+    property <color> c_muted: root.is_night ? #9BA4B5 : #6B6155;
+    property <color> c_amber: root.is_night ? #F2B035 : #C98212;
+    property <color> c_amber_on: root.is_night ? #141923 : #2B2620;
+    property <color> c_green: root.is_night ? #48BB78 : #2F855A;
+    property <color> c_green_on: root.is_night ? #141923 : #FFFFFF;
+
+    border-radius: 12px;
+    background: root.kind == 1 ? (root.is_night ? #1B3327 : #E9F2EC) : (root.is_night ? #332A19 : #FBF0DF);
+    border-width: 1.5px; border-color: root.kind == 1 ? root.c_green : root.c_amber;
+    HorizontalLayout {
+        padding: 10px; spacing: 10px;
+        Rectangle {
+            width: 40px; height: 40px; y: 2px; border-radius: 20px;
+            background: root.kind == 1 ? root.c_green : root.c_amber;
+            Text {
+                text: root.kind == 1 ? "★" : "↺";
+                font-size: root.kind == 1 ? 21px : 19px; font-weight: 800;
+                color: root.kind == 1 ? root.c_green_on : root.c_amber_on;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1; spacing: 3px; alignment: center;
+            Text { text: root.title; font-size: Typography.font-body; font-weight: 800; color: root.c_text; wrap: word-wrap; }
+            Text { text: root.body; font-size: Typography.font-sm; line-height-factor: 1.35; color: root.c_muted; wrap: word-wrap; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                height: 38px; border-radius: 9px; background: root.c_amber;
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { if (root.kind == 1) { WorkbenchState.next_problem(); } else { WorkbenchState.retry_fresh(); } }
+                }
+                HorizontalLayout {
+                    padding-left: 13px; padding-right: 13px;
+                    Text { text: root.button_label; font-size: Typography.font-sm; font-weight: 800; color: root.c_amber_on; vertical-alignment: center; }
+                }
+            }
+        }
+    }
+}
+
+// ---------- Left column: on-demand step-by-step walkthrough ----------
+component WbWalkthroughCard inherits Rectangle {
+    in property <bool> is_night: false;
+    // Asked by step pills / Prev / Next after a click so Left/Right arrows page steps again.
+    callback claim_focus();
+    property <color> c_canvas: root.is_night ? #141923 : #FBF7F0;
+    property <color> c_card: root.is_night ? #202736 : #F5EDE0;
+    property <color> c_border: root.is_night ? #313B4F : #D9CBB6;
+    property <color> c_text: root.is_night ? #F3F4F6 : #2B2620;
+    property <color> c_muted: root.is_night ? #9BA4B5 : #6B6155;
+    property <color> c_amber: root.is_night ? #F2B035 : #C98212;
+    property <color> c_amber_ink: root.is_night ? #F2B035 : #8A5706;
+    property <color> c_amber_on: root.is_night ? #141923 : #2B2620;
+
+    border-radius: 12px; background: root.c_card; border-width: 1px; border-color: root.c_border;
+    VerticalLayout {
+        padding: 7px; spacing: 3px;
+
+        // Clickable step pills with active amber underline (Plus Jakarta Sans labels).
+        HorizontalLayout {
+            height: 30px; spacing: 3px; alignment: start;
+            for p in WorkbenchState.step_pills : Rectangle {
+                height: 30px; border-radius: 8px;
+                background: p.active ? (root.is_night ? #332A19 : #FBEFD9) : transparent;
+                border-width: 1px; border-color: p.active ? root.c_amber : transparent;
+                TouchArea { mouse-cursor: pointer; clicked => { WorkbenchState.select_step(p.index); root.claim_focus(); } }
+                VerticalLayout {
+                    alignment: center; spacing: 1px;
+                    HorizontalLayout {
+                        padding-left: 8px; padding-right: 8px;
+                        Text { text: p.title; font-size: Typography.font-sm; font-weight: 700; color: p.active ? root.c_amber_ink : root.c_muted; vertical-alignment: center; }
+                    }
+                    Rectangle { width: 100%; height: 3px; border-radius: 2px; background: p.active ? root.c_amber : transparent; }
+                }
+            }
+        }
+
+        // Diagram header: step title (Plus Jakarta Sans).
+        HorizontalLayout {
+            height: 26px; spacing: 6px;
+            Text {
+                text: WorkbenchState.diagram_caption; font-size: Typography.font-body; font-weight: 800; color: root.c_text;
+                vertical-alignment: center; horizontal-stretch: 1; overflow: elide;
+            }
+        }
+
+        // Live shaded textbook 2D diagram for the active step (scaled up for legibility;
+        // compact when the exam diagnostic callout is visible).
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: WorkbenchState.has_callout ? 420px : 500px;
+                height: WorkbenchState.has_callout ? 210px : 250px;
+                border-radius: 10px; background: root.c_canvas; border-width: 1px; border-color: root.c_border; clip: true;
+                Image {
+                    x: 0px; y: 0px; width: 100%; height: 100%;
+                    source: root.is_night ? WorkbenchState.step_dark : WorkbenchState.step_light;
+                    image-fit: contain;
+                }
+            }
+        }
+
+        // Previous / Next step controls (also Left/Right arrow keys).
+        HorizontalLayout {
+            height: 32px; spacing: 8px;
+            Rectangle {
+                height: 32px; border-radius: 8px; background: root.c_canvas; border-width: 1px; border-color: root.c_border;
+                opacity: WorkbenchState.can_prev ? 1.0 : 0.4;
+                TouchArea { mouse-cursor: pointer; clicked => { if (WorkbenchState.can_prev) { WorkbenchState.step_delta(-1); root.claim_focus(); } } }
+                HorizontalLayout {
+                    padding-left: 12px; padding-right: 12px;
+                    Text { text: "← Previous Step"; font-size: Typography.font-sm; font-weight: 800; color: root.c_text; vertical-alignment: center; }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; background: transparent; }
+            Text { text: WorkbenchState.active_step_number + " / " + WorkbenchState.step_count; font-size: Typography.font-sm; font-weight: 800; color: root.c_muted; vertical-alignment: center; }
+            Rectangle { horizontal-stretch: 1; background: transparent; }
+            Rectangle {
+                height: 32px; border-radius: 8px; background: root.c_amber;
+                opacity: WorkbenchState.can_next ? 1.0 : 0.4;
+                TouchArea { mouse-cursor: pointer; clicked => { if (WorkbenchState.can_next) { WorkbenchState.step_delta(1); root.claim_focus(); } } }
+                HorizontalLayout {
+                    padding-left: 12px; padding-right: 12px;
+                    Text { text: "Next Step →"; font-size: Typography.font-sm; font-weight: 800; color: root.c_amber_on; vertical-alignment: center; }
+                }
+            }
+        }
+
+        // Compact diagnostic callout shown on the linked step after a failed mock exam.
+        if WorkbenchState.has_callout : Rectangle {
+            border-radius: 9px; background: root.is_night ? #332A19 : #FBF0DF;
+            border-width: 1.5px; border-color: root.c_amber;
+            VerticalLayout {
+                padding-left: 9px; padding-right: 9px; padding-top: 6px; padding-bottom: 7px; spacing: 2px;
+                Text { text: "DIAGNOSTIC · STEP " + WorkbenchState.active_step_number; font-size: Typography.font-sm; font-weight: 800; color: root.c_amber_ink; }
+                Text { text: WorkbenchState.callout_text; font-size: Typography.font-sm; font-weight: 700; line-height-factor: 1.35; color: root.c_text; wrap: word-wrap; }
+            }
+        }
+
+        // Teaching narration: 15px Plus Jakarta Sans with comfortable line spacing.
+        Text { text: WorkbenchState.active_step_explanation; font-size: Typography.font-body; line-height-factor: 1.45; color: root.c_text; wrap: word-wrap; }
+
+        // Handwritten engineering-pad math sheet (procedural SVG with stacked fractions + highlighter bands).
+        // The sheet draws its own rounded edge, so the container only clips and centers it (1:1 aspect, ~18.6 px body type).
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 520px; height: 223px; border-radius: 11px; clip: true;
+                Image {
+                    x: 0px; y: 0px; width: 100%; height: 100%;
+                    source: root.is_night ? WorkbenchState.math_sheet_dark : WorkbenchState.math_sheet_light;
+                    image-fit: contain;
+                }
+            }
+        }
+
+        if WorkbenchState.remediation : Text {
+            text: "Trace this step, then use Previous Step / Next Step (or ← / → keys) to walk through the rest of the solution.";
+            font-size: Typography.font-sm; line-height-factor: 1.35; color: root.c_muted; wrap: word-wrap;
+        }
+    }
+}
+
+// ---------- Root workbench ----------
+export component NotebookWorkbench inherits Rectangle {
+    in property <bool> is_night: false;
+    property <bool> wide: root.width >= 1000px;
+    property <length> drawer_w: root.width < 392px ? root.width - 20px : 352px;
+    property <bool> menu_open: false;
+
+    property <color> c_canvas: root.is_night ? #141923 : #FBF7F0;
+    property <color> c_card: root.is_night ? #202736 : #F5EDE0;
+    property <color> c_border: root.is_night ? #313B4F : #D9CBB6;
+    property <color> c_text: root.is_night ? #F3F4F6 : #2B2620;
+    property <color> c_muted: root.is_night ? #9BA4B5 : #6B6155;
+    property <color> c_amber: root.is_night ? #F2B035 : #C98212;
+    property <color> c_amber_ink: root.is_night ? #F2B035 : #8A5706;
+    property <color> c_amber_on: root.is_night ? #141923 : #2B2620;
+    property <color> c_amber_soft: root.is_night ? #332A19 : #FBEFD9;
+    property <color> c_green: root.is_night ? #48BB78 : #2F855A;
+
+    background: root.c_canvas; border-width: 1px; border-color: root.c_border; border-radius: 12px; clip: true;
+
+    // Arrow keys page through the walkthrough when it is open and no TextInput has focus.
+    init => { keys.focus(); }
+    keys := FocusScope {
+        x: 0px; y: 0px; width: 100%; height: 100%;
+        capture-key-pressed(event) => {
+            if (WorkbenchState.show_walkthrough && event.text == Key.LeftArrow) {
+                WorkbenchState.step_delta(-1);
+                EventResult.accept
+            } else if (WorkbenchState.show_walkthrough && event.text == Key.RightArrow) {
+                WorkbenchState.step_delta(1);
+                EventResult.accept
+            } else {
+                EventResult.reject
+            }
+        }
+    }
+
+    // Celebration auto-clear timer (~1.8 s).
+    Timer {
+        interval: 1800ms;
+        running: WorkbenchState.celebrating;
+        triggered => { WorkbenchState.celebration_finished(); }
+    }
+
+    VerticalLayout {
+        padding: 10px; spacing: 6px;
+
+        WbToolbar {
+            is_night: root.is_night;
+            menu_open: root.menu_open;
+            toggle_menu => { root.menu_open = !root.menu_open; }
+        }
+
+        // 2-column body (stacks into a single scroll column when narrow).
+        Rectangle {
+            vertical-stretch: 1; background: transparent;
+
+            if root.wide : Rectangle {
+                x: 0px; y: 0px; width: 100%; height: 100%; background: transparent;
+                Flickable {
+                    x: 0px; y: 0px; width: (parent.width - 10px) / 2; height: 100%;
+                    content-height: left_col.preferred-height + 2px;
+                    left_col := VerticalLayout {
+                        x: 0px; y: 0px; width: parent.width; spacing: 8px; alignment: start;
+                        WbProblemCard { is_night: root.is_night; }
+                        if WorkbenchState.show_walkthrough : WbWalkthroughCard { is_night: root.is_night; claim_focus => { keys.focus(); } }
+                        if !WorkbenchState.show_walkthrough : WbDiagramCard { is_night: root.is_night; diagram_h: 338px; }
+                    }
+                }
+                Flickable {
+                    x: (parent.width + 10px) / 2; y: 0px; width: (parent.width - 10px) / 2; height: 100%;
+                    content-height: right_col.preferred-height + 2px;
+                    right_col := VerticalLayout {
+                        x: 0px; y: 0px; width: parent.width; spacing: 8px; alignment: start;
+                        if WorkbenchState.banner_kind != 0 : WbBanner {
+                            kind: WorkbenchState.banner_kind;
+                            title: WorkbenchState.banner_title;
+                            body: WorkbenchState.banner_text;
+                            button_label: WorkbenchState.banner_button;
+                            is_night: root.is_night;
+                        }
+                        WbAnswersCard { is_night: root.is_night; claim_focus => { keys.focus(); } }
+                    }
+                }
+            }
+
+            if !root.wide : Flickable {
+                x: 0px; y: 0px; width: 100%; height: 100%;
+                content-height: stacked_col.preferred-height + 4px;
+                stacked_col := VerticalLayout {
+                    x: 0px; y: 0px; width: parent.width; spacing: 8px; alignment: start;
+                    WbProblemCard { is_night: root.is_night; }
+                    if WorkbenchState.show_walkthrough : WbWalkthroughCard { is_night: root.is_night; claim_focus => { keys.focus(); } }
+                    if !WorkbenchState.show_walkthrough : WbDiagramCard { is_night: root.is_night; diagram_h: 286px; }
+                    if WorkbenchState.banner_kind != 0 : WbBanner {
+                        kind: WorkbenchState.banner_kind;
+                        title: WorkbenchState.banner_title;
+                        body: WorkbenchState.banner_text;
+                        button_label: WorkbenchState.banner_button;
+                        is_night: root.is_night;
+                    }
+                    WbAnswersCard { is_night: root.is_night; claim_focus => { keys.focus(); } }
+                }
+            }
+        }
+
+        // Quiet bottom status line: streak/solved badge only.
+        HorizontalLayout {
+            height: 22px; alignment: end; padding-left: 4px; padding-right: 4px;
+            Text { text: "★ " + WorkbenchState.stats_text; font-size: Typography.font-sm; font-weight: 700; color: root.c_muted; vertical-alignment: center; }
+        }
+    }
+
+    // ---------- Course + archetype dropdown overlay ----------
+    if root.menu_open : Rectangle {
+        x: 0px; y: 0px; width: 100%; height: 100%;
+        TouchArea { clicked => { root.menu_open = false; } }
+    }
+    if root.menu_open : Rectangle {
+        x: 14px; y: 64px; width: 380px;
+        height: 12px + WorkbenchState.menu_items.length * 50px;
+        border-radius: 12px; background: root.c_card; border-width: 1px; border-color: root.c_border;
+        drop-shadow-blur: 18px; drop-shadow-offset-y: 5px; drop-shadow-color: #00000044;
+        for opt[i] in WorkbenchState.menu_items : Rectangle {
+            x: 6px; y: 6px + i * 50px; width: parent.width - 12px; height: 48px; border-radius: 8px;
+            background: opt.active ? root.c_amber_soft : transparent;
+            border-width: 1px; border-color: opt.active ? root.c_amber : transparent;
+            TouchArea { mouse-cursor: pointer; clicked => { WorkbenchState.select_archetype(opt.index); root.menu_open = false; } }
+            VerticalLayout {
+                alignment: center; padding-left: 10px; padding-right: 10px; spacing: 1px;
+                Text { text: opt.label; font-size: Typography.font-sm; font-weight: 700; color: opt.active ? root.c_amber_ink : root.c_text; horizontal-stretch: 1; overflow: elide; }
+                Text { text: opt.group; font-size: Typography.font-sm; font-weight: 500; color: root.c_muted; horizontal-stretch: 1; overflow: elide; }
+            }
+        }
+    }
+
+    // ---------- Celebration overlay (all-correct Mock Exam) ----------
+    // Native Slint animate + Timer (~1.8 s auto-clear): 18 confetti pieces
+    // radiate out and drift down while the star badge drops in with ease-out-bounce.
+    if WorkbenchState.celebrating : Rectangle {
+        x: 0px; y: 0px; width: 100%; height: 100%;
+        background: root.is_night ? #141923EE : #FBF7F0F2;
+        property <color> ov_amber: root.is_night ? #F2B035 : #C98212;
+        property <color> ov_gold: root.is_night ? #F7C95C : #E0A526;
+        property <color> ov_cream: root.is_night ? #F5EDE0 : #F0E2C8;
+        property <color> ov_green: root.is_night ? #48BB78 : #2F855A;
+        property <color> ov_card: root.is_night ? #202736 : #F5EDE0;
+        property <color> ov_canvas: root.is_night ? #141923 : #FBF7F0;
+        property <color> ov_border: root.is_night ? #313B4F : #D9CBB6;
+        property <color> ov_text: root.is_night ? #F3F4F6 : #2B2620;
+        property <color> ov_muted: root.is_night ? #9BA4B5 : #6B6155;
+
+        TouchArea { }
+
+        // 18 themed confetti pieces: tone 0 amber, 1 gold, 2 warm cream, 3 sage green.
+        for c in [
+            { x: 250.0, y: 0.0, w: 8.0, h: 16.0, round: false, tone: 0 },
+            { x: 282.0, y: 61.0, w: 12.0, h: 12.0, round: false, tone: 3 },
+            { x: 177.0, y: 88.0, w: 9.0, h: 9.0, round: true, tone: 1 },
+            { x: 140.0, y: 146.0, w: 14.0, h: 7.0, round: false, tone: 2 },
+            { x: 54.0, y: 188.0, w: 8.0, h: 16.0, round: false, tone: 3 },
+            { x: -41.0, y: 141.0, w: 11.0, h: 11.0, round: false, tone: 0 },
+            { x: -145.0, y: 151.0, w: 9.0, h: 9.0, round: true, tone: 2 },
+            { x: -239.0, y: 119.0, w: 14.0, h: 7.0, round: false, tone: 1 },
+            { x: -221.0, y: 48.0, w: 8.0, h: 16.0, round: false, tone: 3 },
+            { x: -270.0, y: 0.0, w: 12.0, h: 12.0, round: false, tone: 0 },
+            { x: -287.0, y: -62.0, w: 9.0, h: 9.0, round: true, tone: 1 },
+            { x: -189.0, y: -94.0, w: 14.0, h: 7.0, round: false, tone: 2 },
+            { x: -142.0, y: -149.0, w: 8.0, h: 16.0, round: false, tone: 0 },
+            { x: -54.0, y: -185.0, w: 11.0, h: 11.0, round: false, tone: 3 },
+            { x: 44.0, y: -150.0, w: 9.0, h: 9.0, round: true, tone: 1 },
+            { x: 147.0, y: -154.0, w: 14.0, h: 7.0, round: false, tone: 2 },
+            { x: 204.0, y: -102.0, w: 8.0, h: 16.0, round: false, tone: 3 },
+            { x: 305.0, y: -66.0, w: 12.0, h: 12.0, round: false, tone: 0 },
+        ] : Rectangle {
+            property <float> p: WorkbenchState.celebrate_phase;
+            animate p { duration: 1050ms; easing: ease-out; }
+            x: root.width / 2 - c.w * 1px / 2 + c.x * 1px * p;
+            y: root.height * 0.44 - c.h * 1px / 2 + c.y * 1px * p + 96px * p * p;
+            width: c.w * 1px; height: c.h * 1px;
+            border-radius: c.round ? c.w * 1px / 2 : 2px;
+            background: c.tone == 0 ? ov_amber : c.tone == 1 ? ov_gold : c.tone == 2 ? ov_cream : ov_green;
+            border-width: 1px; border-color: root.is_night ? #FFFFFF1A : #00000014;
+            opacity: 1.0 - p * p * p * p;
+        }
+
+        // Bouncing celebratory badge (star emblem + cheerful message + streak increment).
+        Rectangle {
+            property <float> bp: WorkbenchState.celebrate_phase;
+            animate bp { duration: 900ms; easing: ease-out-bounce; }
+            property <float> op: WorkbenchState.celebrate_phase;
+            animate op { duration: 220ms; easing: ease-out; }
+            width: 468px; height: 224px;
+            x: (root.width - 468px) / 2;
+            y: (root.height - 224px) / 2 - 96px * (1 - bp);
+            opacity: op;
+            border-radius: 24px;
+            background: ov_card;
+            border-width: 2px; border-color: ov_amber;
+            drop-shadow-blur: 24px; drop-shadow-offset-y: 8px; drop-shadow-color: #00000044;
+
+            VerticalLayout {
+                alignment: center; spacing: 6px; padding: 14px;
+                Rectangle {
+                    width: 58px; height: 58px; border-radius: 29px;
+                    background: ov_amber;
+                    border-width: 3px; border-color: root.is_night ? #141923 : #FBF7F0;
+                    Text { text: "★"; font-size: 31px; font-weight: 800; color: root.is_night ? #141923 : #2B2620; horizontal-alignment: center; vertical-alignment: center; }
+                }
+                Text { text: WorkbenchState.celebrate_title; font-size: 23px; font-weight: 800; color: ov_text; horizontal-alignment: center; }
+                Text { text: WorkbenchState.celebrate_sub; font-size: Typography.font-sm; line-height-factor: 1.35; color: ov_muted; horizontal-alignment: center; wrap: word-wrap; }
+                Rectangle {
+                    height: 30px; border-radius: 15px; background: ov_canvas; border-width: 1px; border-color: ov_border;
+                    HorizontalLayout {
+                        padding-left: 13px; padding-right: 13px; spacing: 5px;
+                        Text { text: "✦"; font-size: Typography.font-sm; font-weight: 800; color: ov_amber; vertical-alignment: center; }
+                        Text { text: WorkbenchState.celebrate_streak_text; font-size: Typography.font-sm; font-weight: 800; color: ov_text; vertical-alignment: center; }
+                    }
+                }
+            }
+        }
+    }
+
+    // Backdrop closes the drawer when clicking outside it.
+    if WorkbenchState.formula_open : Rectangle {
+        x: 0px; y: 0px; width: 100%; height: 100%;
+        background: root.is_night ? #00000066 : #2B262028;
+        TouchArea { clicked => { WorkbenchState.formula_open = false; } }
+    }
+
+    // Collapsible exam-style formula drawer. The slide factor is animated instead
+    // of x, so resizing the window cannot animate the closed drawer across the view.
+    Rectangle {
+        property <float> slide: WorkbenchState.formula_open ? 1.0 : 0.0;
+        x: root.width + 16px - (root.drawer_w + 24px) * self.slide;
+        y: 8px; width: root.drawer_w; height: root.height - 16px;
+        border-radius: 12px; background: root.c_card; border-width: 1px; border-color: root.c_border;
+        drop-shadow-blur: 16px; drop-shadow-offset-y: 4px; drop-shadow-color: #00000055;
+        animate slide { duration: 180ms; easing: ease-out; }
+        clip: true;
+
+        VerticalLayout {
+            padding: 12px; spacing: 8px;
+
+            HorizontalLayout {
+                height: 30px; spacing: 6px;
+                Text { text: "Exam Formula Drawer"; font-size: Typography.font-heading; font-weight: 800; color: root.c_text; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                Rectangle {
+                    width: 30px; height: 30px; border-radius: 8px; background: root.c_canvas; border-width: 1px; border-color: root.c_border;
+                    TouchArea { mouse-cursor: pointer; clicked => { WorkbenchState.formula_open = false; } }
+                    Text { text: "×"; font-size: Typography.font-heading; font-weight: 700; color: root.c_text; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+            Text { text: WorkbenchState.course_name + " · " + WorkbenchState.archetype_name; font-size: Typography.font-sm; font-weight: 700; color: root.c_amber_ink; wrap: word-wrap; }
+            Rectangle { height: 1px; background: root.c_border; }
+
+            Flickable {
+                vertical-stretch: 1;
+                content-height: formula_col.preferred-height + 8px;
+                formula_col := VerticalLayout {
+                    x: 0px; y: 0px; width: parent.width; spacing: 8px; alignment: start;
+                    for f in WorkbenchState.formulas : Rectangle {
+                        border-radius: 9px; background: root.c_canvas; border-width: 1px; border-color: root.c_border;
+                        VerticalLayout {
+                            padding: 8px; spacing: 3px;
+                            Text { text: f.equation; font-size: Typography.font-body; font-weight: 700; color: root.c_text; wrap: word-wrap; }
+                            Text { text: f.note; font-size: Typography.font-sm; line-height-factor: 1.35; color: root.c_muted; wrap: word-wrap; }
+                        }
+                    }
+                }
+            }
+
+            Text { text: "Symbolic formulas, sign conventions and unit conversions for the active archetype."; font-size: Typography.font-sm; line-height-factor: 1.35; color: root.c_muted; wrap: word-wrap; }
+        }
+    }
+}

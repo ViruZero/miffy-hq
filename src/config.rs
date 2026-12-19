@@ -47,6 +47,20 @@ impl Default for AssistantConfig {
     }
 }
 
+// Classes importer settings. The optional school name lets Groq look up academic
+// calendars and missing final exam dates when a syllabus omits them.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ClassesConfig {
+    pub school_name: String,
+}
+
+impl Default for ClassesConfig {
+    fn default() -> Self {
+        Self { school_name: String::new() }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AgentConfig {
@@ -96,6 +110,8 @@ pub struct AppConfig {
     pub vps: VpsConfig,
     pub visuals: VisualsConfig,
     #[serde(default)]
+    pub classes: ClassesConfig,
+    #[serde(default)]
     pub agents: Vec<AgentConfig>,
 }
 
@@ -109,6 +125,7 @@ impl Default for AppConfig {
             hermes: HermesConfig::default(),
             vps: VpsConfig::default(),
             visuals: VisualsConfig::default(),
+            classes: ClassesConfig::default(),
             agents: Vec::new(),
         }
     }
@@ -123,6 +140,9 @@ impl AppConfig {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WindowConfig {
+    // Kept as `monitor_preference` so existing config files keep loading.
+    // "secondary" (and the legacy "top" value) snap to the first non-primary
+    // display; "primary" keeps the window on the primary display.
     pub monitor_preference: String,
     pub start_at_login: bool,
     pub display_mode: String, // "borderless", "fullscreen", "windowed"
@@ -132,10 +152,18 @@ pub struct WindowConfig {
     pub start_maximized: bool,
 }
 
+impl WindowConfig {
+    /// Legacy configs saved "top" for the top monitor. Both values now mean
+    /// snap to the first non-primary display, wherever it sits.
+    pub fn snaps_to_secondary(&self) -> bool {
+        matches!(self.monitor_preference.as_str(), "secondary" | "top")
+    }
+}
+
 impl Default for WindowConfig {
     fn default() -> Self {
         Self {
-            monitor_preference: "top".to_string(),
+            monitor_preference: "secondary".to_string(),
             start_at_login: false,
             // New users start in true borderless fullscreen: no title bar and
             // no taskbar. A saved mode from an older config is kept.
@@ -335,6 +363,8 @@ mod tests {
     fn test_fresh_install_starts_borderless_fullscreen() {
         let window = WindowConfig::default();
         assert_eq!(window.display_mode, "fullscreen");
+        assert_eq!(window.monitor_preference, "secondary");
+        assert!(window.snaps_to_secondary());
         assert!(!window.start_at_login);
     }
 
@@ -352,6 +382,23 @@ mod tests {
         let old = "monitor_preference = \"top\"\nstart_at_login = false\n";
         let window: WindowConfig = toml::from_str(old).expect("old window config");
         assert_eq!(window.display_mode, "fullscreen");
+        // The legacy "top" key still means snap to the secondary display.
+        assert_eq!(window.monitor_preference, "top");
+        assert!(window.snaps_to_secondary());
+    }
+
+    #[test]
+    fn test_secondary_monitor_preference_is_backward_compatible() {
+        let saved = "monitor_preference = \"secondary\"\n";
+        let window: WindowConfig = toml::from_str(saved).expect("new window config");
+        assert!(window.snaps_to_secondary());
+
+        let primary: WindowConfig = toml::from_str("monitor_preference = \"primary\"\n").expect("primary window config");
+        assert!(!primary.snaps_to_secondary());
+
+        let missing: WindowConfig = toml::from_str("start_at_login = true\n").expect("config without monitor key");
+        assert_eq!(missing.monitor_preference, "secondary");
+        assert!(missing.snaps_to_secondary());
     }
 
     #[test]

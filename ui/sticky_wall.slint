@@ -1,25 +1,26 @@
 ﻿import { StickyBoardItem, StickyCardItem, StickyEdgeItem } from "types.slint";
 import { EditStickyModal, NewBoardModal } from "sticky_modals.slint";
+import { Typography } from "typography.slint";
 
 component CheckLine inherits HorizontalLayout {
     in property <string> label;
     in property <bool> done;
     callback toggled();
 
-    spacing: 7px;
+    spacing: 8px;
     height: 20px;
 
     Rectangle {
-        width: 13px; height: 13px; y: 3px; border-radius: 3px;
+        width: 18px; height: 18px; y: 1px; border-radius: 4px;
         background: root.done ? #FFFFFFCC : #FFFFFF33;
         border-width: 1px; border-color: #FFFFFF88;
         TouchArea { clicked => { root.toggled(); } }
-        if root.done : Text { text: "v"; font-size: 8px; font-weight: 700; color: #111827; horizontal-alignment: center; vertical-alignment: center; }
+        if root.done : Text { text: "v"; font-size: Typography.font-sm; font-weight: 700; color: #111827; horizontal-alignment: center; vertical-alignment: center; }
     }
     Text {
         horizontal-stretch: 1;
         text: root.label;
-        font-size: 11px;
+        font-size: Typography.font-sm;
         color: root.done ? #FFFFFF88 : #F8FAFC;
         vertical-alignment: center;
         overflow: elide;
@@ -97,28 +98,28 @@ export component StickyWallView inherits Rectangle {
                 padding-left: 14px; padding-right: 14px; alignment: space-between;
                 HorizontalLayout {
                     spacing: 8px;
-                    Text { text: "Sticky Wall"; font-size: 13px; font-weight: 700; color: root.text_main; vertical-alignment: center; }
-                    Text { text: "/"; font-size: 13px; color: root.text_sub; vertical-alignment: center; }
+                    Text { text: "Sticky Wall"; font-size: Typography.font-body; font-weight: 700; color: root.text_main; vertical-alignment: center; }
+                    Text { text: "/"; font-size: Typography.font-sm; color: root.text_sub; vertical-alignment: center; }
                     for b in root.boards : Rectangle {
-                        height: 26px; y: 9px; border-radius: 7px;
+                        height: 30px; y: 7px; border-radius: 7px;
                         background: b.active ? #3B82F6 : transparent;
                         border-width: 1px; border-color: b.active ? #3B82F6 : root.border_col;
                         TouchArea { clicked => { root.armed_clear = false; root.select_board(b.id); } }
                         HorizontalLayout {
                             padding-left: 10px; padding-right: 10px;
-                            Text { text: b.name; font-size: 11px; font-weight: 700; color: b.active ? #FFFFFF : root.text_main; vertical-alignment: center; }
+                            Text { text: b.name; font-size: Typography.font-sm; font-weight: 700; color: b.active ? #FFFFFF : root.text_main; vertical-alignment: center; }
                         }
                     }
                     Rectangle {
-                        height: 26px; y: 9px; border-radius: 7px; background: transparent; border-width: 1px; border-color: root.border_col;
+                        height: 30px; y: 7px; border-radius: 7px; background: transparent; border-width: 1px; border-color: root.border_col;
                         TouchArea { clicked => { root.show_new_board = true; } }
                         HorizontalLayout {
                             padding-left: 9px; padding-right: 9px;
-                            Text { text: "+ Board"; font-size: 11px; font-weight: 700; color: root.text_sub; vertical-alignment: center; }
+                            Text { text: "+ Board"; font-size: Typography.font-sm; font-weight: 700; color: root.text_sub; vertical-alignment: center; }
                         }
                     }
                 }
-                Text { text: root.status_text; font-size: 11px; color: root.connect_mode ? #38BDF8 : root.text_sub; vertical-alignment: center; }
+                Text { text: root.status_text; font-size: Typography.font-sm; color: root.connect_mode ? #38BDF8 : root.text_sub; vertical-alignment: center; overflow: elide; horizontal-alignment: right; }
             }
         }
 
@@ -152,12 +153,12 @@ export component StickyWallView inherits Rectangle {
             }
             for edge in root.edges : Rectangle {
                 visible: root.connect_mode;
-                x: edge.mx * 1px - 10px; y: edge.my * 1px - 10px;
-                width: 20px; height: 20px; border-radius: 10px;
+                x: edge.mx * 1px - 12px; y: edge.my * 1px - 12px;
+                width: 24px; height: 24px; border-radius: 12px;
                 background: #DC2626;
                 border-width: 1.5px; border-color: #FFFFFF;
                 TouchArea { clicked => { root.delete_edge(edge.id); } }
-                Text { text: "x"; font-size: 10px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+                Text { text: "x"; font-size: Typography.font-sm; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
             }
 
             // Draggable Color Sticky Cards
@@ -165,7 +166,7 @@ export component StickyWallView inherits Rectangle {
                 x: card.x * 1px;
                 y: card.y * 1px;
                 width: 216px;
-                height: 132px;
+                height: 150px;
                 border-radius: 12px;
                 background: card.color_idx == 1 ? @linear-gradient(180deg, #25332B 0%, #3F7A5B 100%)
                           : card.color_idx == 2 ? @linear-gradient(180deg, #2E253D 0%, #7453A8 100%)
@@ -184,7 +185,7 @@ export component StickyWallView inherits Rectangle {
                             root.move_card(
                                 card.id,
                                 Math.min(Math.max(card.x + (self.mouse-x - self.pressed-x) / 1px, 4), root.width / 1px - 220),
-                                Math.min(Math.max(card.y + (self.mouse-y - self.pressed-y) / 1px, 48), root.height / 1px - 136),
+                                Math.min(Math.max(card.y + (self.mouse-y - self.pressed-y) / 1px, 48), root.height / 1px - 154),
                             );
                         }
                     }
@@ -209,11 +210,11 @@ export component StickyWallView inherits Rectangle {
                         Text {
                             horizontal-stretch: 1;
                             text: card.title;
-                            font-size: 13px; font-weight: 700; color: #FFFFFF;
+                            font-size: Typography.font-sm; font-weight: 700; color: #FFFFFF;
                             overflow: elide; vertical-alignment: center;
                         }
                         Rectangle {
-                            height: 20px; border-radius: 5px; background: #00000044;
+                            height: 24px; border-radius: 6px; background: #00000044;
                             TouchArea {
                                 clicked => {
                                     root.edit_id = card.id;
@@ -226,7 +227,7 @@ export component StickyWallView inherits Rectangle {
                             }
                             HorizontalLayout {
                                 padding-left: 7px; padding-right: 7px;
-                                Text { text: "Edit"; font-size: 9px; font-weight: 700; color: #E2E8F0; vertical-alignment: center; }
+                                Text { text: "Edit"; font-size: Typography.font-sm; font-weight: 700; color: #E2E8F0; vertical-alignment: center; }
                             }
                         }
                     }
@@ -245,7 +246,7 @@ export component StickyWallView inherits Rectangle {
 
         // BOTTOM FLOATING TOOL DOCK (matching forma reference)
         Rectangle {
-            height: 46px;
+            height: 48px;
             background: #1C1F26;
             border-width: 1px;
             border-color: #2E3440;
@@ -256,23 +257,23 @@ export component StickyWallView inherits Rectangle {
                 HorizontalLayout {
                     spacing: 10px;
                     Rectangle {
-                        height: 30px; y: 8px; border-radius: 7px; background: #F5C542;
+                        height: 32px; y: 8px; border-radius: 7px; background: #F5C542;
                         TouchArea { clicked => { root.armed_clear = false; root.add_card(); } }
                         HorizontalLayout {
                             padding-left: 12px; padding-right: 12px;
-                            Text { text: "+ Card"; font-size: 12px; font-weight: 700; color: #111827; vertical-alignment: center; }
+                            Text { text: "+ Card"; font-size: Typography.font-sm; font-weight: 700; color: #111827; vertical-alignment: center; }
                         }
                     }
 
                     Rectangle {
-                        height: 30px; y: 8px; border-radius: 7px;
+                        height: 32px; y: 8px; border-radius: 7px;
                         background: root.connect_mode ? #38BDF8 : #2B313E;
                         TouchArea { clicked => { root.armed_clear = false; root.toggle_connect(); } }
                         HorizontalLayout {
                             padding-left: 12px; padding-right: 12px;
                             Text {
                                 text: root.connect_mode ? "Connecting: ON" : "Connect Lines";
-                                font-size: 11px; font-weight: 700; vertical-alignment: center;
+                                font-size: Typography.font-sm; font-weight: 700; vertical-alignment: center;
                                 color: root.connect_mode ? #0F172A : #E2E8F0;
                             }
                         }
@@ -296,7 +297,7 @@ export component StickyWallView inherits Rectangle {
                 }
 
                 Rectangle {
-                    height: 30px; y: 8px; border-radius: 7px;
+                    height: 32px; y: 8px; border-radius: 7px;
                     background: root.armed_clear ? #DC2626 : #2B313E;
                     TouchArea {
                         clicked => {
@@ -308,7 +309,7 @@ export component StickyWallView inherits Rectangle {
                         padding-left: 12px; padding-right: 12px;
                         Text {
                             text: root.armed_clear ? "Confirm Clear?" : "Clear Canvas";
-                            font-size: 11px; font-weight: 700; vertical-alignment: center;
+                            font-size: Typography.font-sm; font-weight: 700; vertical-alignment: center;
                             color: root.armed_clear ? #FFFFFF : #CBD5E1;
                         }
                     }

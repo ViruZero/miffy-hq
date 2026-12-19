@@ -12,7 +12,7 @@
 ; ============================================================================
 
 #ifndef MyAppVersion
-  #define MyAppVersion "0.1.4"
+  #define MyAppVersion "1.4.0"
 #endif
 #ifndef MyAppOutputBase
   #define MyAppOutputBase "Miffy-HQ-Setup"

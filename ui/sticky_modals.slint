@@ -1,4 +1,6 @@
-﻿export component EditStickyModal inherits Rectangle {
+﻿import { Typography } from "typography.slint";
+
+export component EditStickyModal inherits Rectangle {
     in property <int> card_id: -1;
     in property <string> init_title: "";
     in property <string> init_i1: "";
@@ -20,7 +22,7 @@
     TouchArea { clicked => { root.close_modal(); } }
 
     Rectangle {
-        width: 430px; height: 380px;
+        width: 430px; height: 392px;
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
         border-radius: 14px; background: #141B2D; border-width: 1px; border-color: #2E3D59;
         TouchArea { }
@@ -30,42 +32,42 @@
 
             HorizontalLayout {
                 alignment: space-between;
-                Text { text: "Edit Roadmap Card"; font-size: 16px; font-weight: 700; color: #F8FAFC; }
+                Text { text: "Edit Roadmap Card"; font-size: Typography.font-heading; font-weight: 700; color: #F8FAFC; }
                 Rectangle {
-                    width: 26px; height: 26px; border-radius: 13px; background: #1E293B;
+                    width: 30px; height: 30px; border-radius: 15px; background: #1E293B;
                     TouchArea { clicked => { root.close_modal(); } }
-                    Text { text: "X"; font-size: 11px; font-weight: 700; color: #CBD5E1; horizontal-alignment: center; vertical-alignment: center; }
+                    Text { text: "X"; font-size: Typography.font-sm; font-weight: 700; color: #CBD5E1; horizontal-alignment: center; vertical-alignment: center; }
                 }
             }
 
             Rectangle {
-                height: 36px; border-radius: 8px; background: #1B253A; border-width: 1px; border-color: #2E3D59;
-                if root.t_draft == "" : Text { x: 10px; height: parent.height; vertical-alignment: center; text: "Card title..."; font-size: 12px; color: #64748B; }
-                TextInput { x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center; color: #F8FAFC; font-size: 13px; font-weight: 700; text <=> root.t_draft; }
+                height: 38px; border-radius: 8px; background: #1B253A; border-width: 1px; border-color: #2E3D59;
+                if root.t_draft == "" : Text { x: 10px; height: parent.height; vertical-alignment: center; text: "Card title..."; font-size: Typography.font-sm; color: #64748B; }
+                TextInput { x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center; color: #F8FAFC; font-size: Typography.font-body; font-weight: 700; text <=> root.t_draft; }
             }
 
-            Text { text: "Checklist / Bullet Items"; font-size: 10px; font-weight: 700; color: #94A3B8; }
+            Text { text: "Checklist / Bullet Items"; font-size: Typography.font-sm; font-weight: 700; color: #94A3B8; }
 
             Rectangle {
-                height: 32px; border-radius: 7px; background: #1B253A; border-width: 1px; border-color: #2E3D59;
-                if root.i1_draft == "" : Text { x: 10px; height: parent.height; vertical-alignment: center; text: "Item 1..."; font-size: 11px; color: #64748B; }
-                TextInput { x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center; color: #F8FAFC; font-size: 12px; text <=> root.i1_draft; }
+                height: 36px; border-radius: 7px; background: #1B253A; border-width: 1px; border-color: #2E3D59;
+                if root.i1_draft == "" : Text { x: 10px; height: parent.height; vertical-alignment: center; text: "Item 1..."; font-size: Typography.font-sm; color: #64748B; }
+                TextInput { x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center; color: #F8FAFC; font-size: Typography.font-sm; text <=> root.i1_draft; }
             }
             Rectangle {
-                height: 32px; border-radius: 7px; background: #1B253A; border-width: 1px; border-color: #2E3D59;
-                if root.i2_draft == "" : Text { x: 10px; height: parent.height; vertical-alignment: center; text: "Item 2 (optional)..."; font-size: 11px; color: #64748B; }
-                TextInput { x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center; color: #F8FAFC; font-size: 12px; text <=> root.i2_draft; }
+                height: 36px; border-radius: 7px; background: #1B253A; border-width: 1px; border-color: #2E3D59;
+                if root.i2_draft == "" : Text { x: 10px; height: parent.height; vertical-alignment: center; text: "Item 2 (optional)..."; font-size: Typography.font-sm; color: #64748B; }
+                TextInput { x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center; color: #F8FAFC; font-size: Typography.font-sm; text <=> root.i2_draft; }
             }
             Rectangle {
-                height: 32px; border-radius: 7px; background: #1B253A; border-width: 1px; border-color: #2E3D59;
-                if root.i3_draft == "" : Text { x: 10px; height: parent.height; vertical-alignment: center; text: "Item 3 (optional)..."; font-size: 11px; color: #64748B; }
-                TextInput { x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center; color: #F8FAFC; font-size: 12px; text <=> root.i3_draft; }
+                height: 36px; border-radius: 7px; background: #1B253A; border-width: 1px; border-color: #2E3D59;
+                if root.i3_draft == "" : Text { x: 10px; height: parent.height; vertical-alignment: center; text: "Item 3 (optional)..."; font-size: Typography.font-sm; color: #64748B; }
+                TextInput { x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center; color: #F8FAFC; font-size: Typography.font-sm; text <=> root.i3_draft; }
             }
 
             // Card Color Theme Swatches
             HorizontalLayout {
                 spacing: 8px; alignment: start;
-                Text { text: "Color:"; font-size: 11px; font-weight: 700; color: #94A3B8; vertical-alignment: center; }
+                Text { text: "Color:"; font-size: Typography.font-sm; font-weight: 700; color: #94A3B8; vertical-alignment: center; }
                 for sw in [
                     { i: 0, bg: #374151 },
                     { i: 1, bg: #2E6F4E },
@@ -84,19 +86,19 @@
             HorizontalLayout {
                 spacing: 10px;
                 Rectangle {
-                    horizontal-stretch: 1; height: 36px; border-radius: 8px; background: #3B82F6;
+                    horizontal-stretch: 1; height: 38px; border-radius: 8px; background: #3B82F6;
                     TouchArea {
                         clicked => {
                             root.save_card(root.card_id, root.t_draft, root.i1_draft, root.i2_draft, root.i3_draft, root.color_pick);
                             root.close_modal();
                         }
                     }
-                    Text { text: "Save Changes"; font-size: 12px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+                    Text { text: "Save Changes"; font-size: Typography.font-sm; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
                 }
                 Rectangle {
-                    width: 96px; height: 36px; border-radius: 8px; background: #DC262633; border-width: 1px; border-color: #DC2626;
+                    width: 104px; height: 38px; border-radius: 8px; background: #DC262633; border-width: 1px; border-color: #DC2626;
                     TouchArea { clicked => { root.delete_card(root.card_id); root.close_modal(); } }
-                    Text { text: "Delete"; font-size: 12px; font-weight: 700; color: #F87171; horizontal-alignment: center; vertical-alignment: center; }
+                    Text { text: "Delete"; font-size: Typography.font-sm; font-weight: 700; color: #F87171; horizontal-alignment: center; vertical-alignment: center; }
                 }
             }
         }
@@ -112,34 +114,34 @@ export component NewBoardModal inherits Rectangle {
     TouchArea { clicked => { root.close_modal(); } }
 
     Rectangle {
-        width: 360px; height: 170px;
+        width: 360px; height: 180px;
         x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
         border-radius: 14px; background: #141B2D; border-width: 1px; border-color: #2E3D59;
         TouchArea { }
 
         VerticalLayout {
             padding: 18px; spacing: 12px;
-            Text { text: "New Project Roadmap Board"; font-size: 15px; font-weight: 700; color: #F8FAFC; }
+            Text { text: "New Project Roadmap Board"; font-size: Typography.font-heading; font-weight: 700; color: #F8FAFC; }
             Rectangle {
-                height: 36px; border-radius: 8px; background: #1B253A; border-width: 1px; border-color: #2E3D59;
-                if root.name_draft == "" : Text { x: 10px; height: parent.height; vertical-alignment: center; text: "e.g. Study Plan Ideas"; font-size: 12px; color: #64748B; }
+                height: 38px; border-radius: 8px; background: #1B253A; border-width: 1px; border-color: #2E3D59;
+                if root.name_draft == "" : Text { x: 10px; height: parent.height; vertical-alignment: center; text: "e.g. Study Plan Ideas"; font-size: Typography.font-sm; color: #64748B; }
                 TextInput {
                     x: 10px; width: parent.width - 20px; height: parent.height; vertical-alignment: center;
-                    color: #F8FAFC; font-size: 12px; text <=> root.name_draft;
+                    color: #F8FAFC; font-size: Typography.font-sm; text <=> root.name_draft;
                     accepted => { if root.name_draft != "" { root.create_board(root.name_draft); root.close_modal(); } }
                 }
             }
             HorizontalLayout {
                 spacing: 8px;
                 Rectangle {
-                    horizontal-stretch: 1; height: 34px; border-radius: 8px; background: #10B981;
+                    horizontal-stretch: 1; height: 36px; border-radius: 8px; background: #10B981;
                     TouchArea { clicked => { if root.name_draft != "" { root.create_board(root.name_draft); root.close_modal(); } } }
-                    Text { text: "Create Board"; font-size: 12px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+                    Text { text: "Create Board"; font-size: Typography.font-sm; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
                 }
                 Rectangle {
-                    width: 80px; height: 34px; border-radius: 8px; background: #1E293B;
+                    width: 88px; height: 36px; border-radius: 8px; background: #1E293B;
                     TouchArea { clicked => { root.close_modal(); } }
-                    Text { text: "Cancel"; font-size: 12px; font-weight: 700; color: #CBD5E1; horizontal-alignment: center; vertical-alignment: center; }
+                    Text { text: "Cancel"; font-size: Typography.font-sm; font-weight: 700; color: #CBD5E1; horizontal-alignment: center; vertical-alignment: center; }
                 }
             }
         }

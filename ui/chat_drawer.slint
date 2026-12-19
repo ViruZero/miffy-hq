@@ -1,4 +1,5 @@
 ﻿import { ChatMsg } from "types.slint";
+import { Typography } from "typography.slint";
 
 component AvatarCircle inherits Rectangle {
     in property <bool> has_img: false;
@@ -22,7 +23,7 @@ component AvatarCircle inherits Rectangle {
     }
     if !root.has_img : Text {
         text: root.fallback_text;
-        font-size: 12px; font-weight: 700; color: #FFFFFF;
+        font-size: Typography.font-sm; font-weight: 700; color: #FFFFFF;
         horizontal-alignment: center; vertical-alignment: center;
     }
 }
@@ -58,7 +59,7 @@ component ChatBubbleRow inherits HorizontalLayout {
     }
 
     Rectangle {
-        max-width: 286px;
+        max-width: 300px;
         border-radius: 12px;
         background: root.msg.is_user ? root.user_bg : root.bot_bg;
         border-width: root.msg.is_user ? 0px : 1px;
@@ -70,7 +71,7 @@ component ChatBubbleRow inherits HorizontalLayout {
 
             Text {
                 text: root.msg.sender;
-                font-size: 10px;
+                font-size: Typography.font-sm;
                 font-weight: 700;
                 color: root.msg.is_user ? #FFFFFFCC : (root.msg.is_alert ? #D95B5B : root.text_sub);
             }
@@ -92,12 +93,12 @@ component ChatBubbleRow inherits HorizontalLayout {
                         }
                         Text {
                             text: root.thought_open ? "Hide Thought" : "Show Thought";
-                            font-size: 10px; font-weight: 700; color: root.is_night ? #38BDF8 : #5C7C62;
+                            font-size: Typography.font-sm; font-weight: 700; color: root.is_night ? #38BDF8 : #5C7C62;
                         }
                     }
                     if root.thought_open : Text {
                         text: root.msg.thought;
-                        font-size: 10px;
+                        font-size: Typography.font-sm;
                         color: root.text_sub;
                         wrap: word-wrap;
                     }
@@ -106,7 +107,7 @@ component ChatBubbleRow inherits HorizontalLayout {
 
             Text {
                 text: root.msg.text;
-                font-size: 12px;
+                font-size: Typography.font-body;
                 color: root.msg.is_user ? #FFFFFF : root.text_main;
                 wrap: word-wrap;
             }
@@ -160,7 +161,7 @@ export component ChatDrawer inherits Rectangle {
 
         // Drawer Header with Miffy Portrait
         HorizontalLayout {
-            height: 44px;
+            height: 54px;
             vertical-stretch: 0;
             spacing: 10px;
             alignment: space-between;
@@ -174,15 +175,15 @@ export component ChatDrawer inherits Rectangle {
                 }
                 VerticalLayout {
                     alignment: center; spacing: 1px;
-                    Text { text: root.bot_name + "  •  " + root.bot_room; font-size: 13px; font-weight: 700; color: root.text_main; }
-                    Text { text: root.hermes_status + "  •  " + root.context_hint; font-size: 10px; color: root.text_sub; overflow: elide; max-width: 265px; }
+                    Text { text: root.bot_name + "  •  " + root.bot_room; font-size: Typography.font-body; font-weight: 700; color: root.text_main; overflow: elide; max-width: 250px; }
+                    Text { text: root.hermes_status + "  •  " + root.context_hint; font-size: Typography.font-sm; color: root.text_sub; overflow: elide; max-width: 250px; }
                 }
             }
 
             Rectangle {
-                width: 28px; height: 28px; y: 8px; border-radius: 8px; background: root.bg_input; border-width: 1px; border-color: root.border_col;
+                width: 32px; height: 32px; y: 11px; border-radius: 9px; background: root.bg_input; border-width: 1px; border-color: root.border_col;
                 TouchArea { mouse-cursor: pointer; clicked => { root.close_drawer(); } }
-                Text { text: "X"; font-size: 11px; font-weight: 700; color: root.text_main; horizontal-alignment: center; vertical-alignment: center; }
+                Text { text: "X"; font-size: Typography.font-sm; font-weight: 700; color: root.text_main; horizontal-alignment: center; vertical-alignment: center; }
             }
         }
 
@@ -208,7 +209,7 @@ export component ChatDrawer inherits Rectangle {
 
                     if root.messages.length == 0 : Text {
                         text: "Say hi to " + root.bot_name + " — live system & bot context is attached automatically.";
-                        font-size: 11px; color: root.text_sub; wrap: word-wrap;
+                        font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap;
                     }
 
                     for m in root.messages : ChatBubbleRow {
@@ -227,7 +228,7 @@ export component ChatDrawer inherits Rectangle {
 
         // Quick-Action Prompt Chips
         HorizontalLayout {
-            height: 26px;
+            height: 34px;
             vertical-stretch: 0;
             spacing: 6px;
             for chip in [
@@ -235,16 +236,16 @@ export component ChatDrawer inherits Rectangle {
                 { lbl: "Logs",     prompt: "Check the latest logs for any warnings or errors." },
                 { lbl: "PC Health",prompt: "How are my CPU, RAM, and GPU looking right now?" },
             ] : Rectangle {
-                horizontal-stretch: 1; border-radius: 13px;
+                horizontal-stretch: 1; border-radius: 17px;
                 background: root.bg_input; border-width: 1px; border-color: root.border_col;
                 TouchArea { mouse-cursor: pointer; clicked => { root.send_chat(chip.prompt); } }
-                Text { text: chip.lbl; font-size: 10px; font-weight: 700; color: root.text_sub; horizontal-alignment: center; vertical-alignment: center; }
+                Text { text: chip.lbl; font-size: Typography.font-sm; font-weight: 700; color: root.text_sub; horizontal-alignment: center; vertical-alignment: center; }
             }
         }
 
         // Message Composer
         HorizontalLayout {
-            height: 38px;
+            height: 44px;
             vertical-stretch: 0;
             spacing: 8px;
 
@@ -253,11 +254,11 @@ export component ChatDrawer inherits Rectangle {
                 background: root.bg_input; border-width: 1px; border-color: root.border_col;
                 if root.draft == "" : Text {
                     x: 10px; height: parent.height; vertical-alignment: center;
-                    text: "Message " + root.bot_name + "..."; font-size: 12px; color: root.text_sub;
+                    text: "Message " + root.bot_name + "..."; font-size: Typography.font-sm; color: root.text_sub; overflow: elide;
                 }
                 TextInput {
                     x: 10px; width: parent.width - 20px; height: parent.height;
-                    vertical-alignment: center; font-size: 12px; color: root.text_main;
+                    vertical-alignment: center; font-size: Typography.font-body; color: root.text_main;
                     text <=> root.draft;
                     accepted => {
                         if root.draft != "" {
@@ -269,7 +270,7 @@ export component ChatDrawer inherits Rectangle {
             }
 
             Rectangle {
-                width: 66px; border-radius: 10px; background: root.accent;
+                width: 72px; border-radius: 10px; background: root.accent;
                 TouchArea {
                     mouse-cursor: pointer;
                     clicked => {
@@ -279,7 +280,7 @@ export component ChatDrawer inherits Rectangle {
                         }
                     }
                 }
-                Text { text: "Send"; font-size: 12px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+                Text { text: "Send"; font-size: Typography.font-btn; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
             }
         }
     }

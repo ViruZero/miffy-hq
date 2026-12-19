@@ -1,0 +1,11 @@
+// Shared typography scale for every Miffy HQ view.
+// Rule: no text below 14px anywhere in the app. If a label cannot fit at
+// 14px, remove it instead of shrinking it.
+export global Typography {
+    out property <length> font-sm: 14px;      // captions, badges, pills, helper lines
+    out property <length> font-body: 15px;    // prose and standard labels
+    out property <length> font-btn: 15px;     // button labels
+    out property <length> font-input: 18px;   // numeric and text entry
+    out property <length> font-heading: 18px; // card and section headings
+    out property <length> font-title: 20px;   // panel titles
+}

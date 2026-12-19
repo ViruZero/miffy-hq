@@ -1,4 +1,5 @@
 import { ChatHistoryItem } from "types.slint";
+import { Typography } from "typography.slint";
 
 export component ChatHistoryView inherits Rectangle {
     in property <bool> is_night: false;
@@ -32,20 +33,20 @@ export component ChatHistoryView inherits Rectangle {
 
             VerticalLayout {
                 spacing: 2px;
-                Text { text: "Chat History"; font-size: 15px; font-weight: 700; color: root.text_main; }
-                Text { text: "Your past conversations, saved only on this PC"; font-size: 11px; color: root.text_sub; }
+                Text { text: "Chat History"; font-size: Typography.font-title; font-weight: 700; color: root.text_main; }
+                Text { text: "Your past conversations, saved only on this PC"; font-size: Typography.font-sm; color: root.text_sub; overflow: elide; }
             }
 
             Rectangle {
-                width: 260px; height: 34px; border-radius: 17px;
+                width: 280px; height: 38px; border-radius: 19px;
                 background: root.bg_card; border-width: 1px; border-color: root.border_tint;
                 if root.query == "" : Text {
                     x: 13px; height: parent.height; vertical-alignment: center;
-                    text: "Search past chats..."; font-size: 11px; color: root.text_sub;
+                    text: "Search past chats..."; font-size: Typography.font-sm; color: root.text_sub;
                 }
                 TextInput {
                     x: 13px; width: parent.width - 26px; height: parent.height;
-                    vertical-alignment: center; font-size: 12px; color: root.text_main;
+                    vertical-alignment: center; font-size: Typography.font-body; color: root.text_main;
                     text <=> root.query;
                     edited => { root.set_query(root.query); }
                 }
@@ -60,12 +61,12 @@ export component ChatHistoryView inherits Rectangle {
                 alignment: center; spacing: 6px; padding: 24px;
                 Text {
                     text: root.query == "" ? "No conversations yet" : "No chats match your search";
-                    font-size: 16px; font-weight: 700; color: root.text_main;
+                    font-size: Typography.font-heading; font-weight: 700; color: root.text_main;
                     horizontal-alignment: center;
                 }
                 Text {
                     text: root.query == "" ? "Say hello to one of your agents and the chat will show up here." : "Try another name, title, or message.";
-                    font-size: 12px; color: root.text_sub;
+                    font-size: Typography.font-sm; color: root.text_sub;
                     horizontal-alignment: center; wrap: word-wrap;
                 }
             }
@@ -75,7 +76,7 @@ export component ChatHistoryView inherits Rectangle {
                 history_col := VerticalLayout {
                     width: parent.width; padding: 10px; spacing: 8px;
                     for item in root.items : Rectangle {
-                        height: 66px; border-radius: 9px;
+                        height: 76px; border-radius: 9px;
                         background: root.is_night ? #192236 : #F6EFE3;
                         border-width: 1px; border-color: root.is_night ? #26334D : #E6D8C4;
 
@@ -93,7 +94,7 @@ export component ChatHistoryView inherits Rectangle {
                                 width: 40px; height: 40px; border-radius: 12px;
                                 background: item.is_available ? root.accent : root.bg_pill;
                                 Text {
-                                    text: "AI"; font-size: 11px; font-weight: 700; color: item.is_available ? #24352A : root.text_sub;
+                                    text: "AI"; font-size: Typography.font-sm; font-weight: 700; color: item.is_available ? #24352A : root.text_sub;
                                     horizontal-alignment: center; vertical-alignment: center;
                                 }
                             }
@@ -104,42 +105,42 @@ export component ChatHistoryView inherits Rectangle {
                                     spacing: 8px; alignment: start;
                                     Text {
                                         horizontal-stretch: 1; text: item.title;
-                                        font-size: 13px; font-weight: 700; color: root.text_main;
+                                        font-size: Typography.font-body; font-weight: 700; color: root.text_main;
                                         overflow: elide;
                                     }
                                     Rectangle {
-                                        height: 18px; border-radius: 9px; background: root.bg_pill;
+                                        height: 24px; border-radius: 12px; background: root.bg_pill;
                                         HorizontalLayout {
                                             padding-left: 7px; padding-right: 7px;
                                             Text {
-                                                text: item.bot_name; font-size: 9px; font-weight: 700;
+                                                text: item.bot_name; font-size: Typography.font-sm; font-weight: 700;
                                                 color: root.text_sub; vertical-alignment: center;
                                             }
                                         }
                                     }
                                 }
-                                Text { text: item.preview; font-size: 11px; color: root.text_sub; overflow: elide; }
+                                Text { text: item.preview; font-size: Typography.font-sm; color: root.text_sub; overflow: elide; }
                             }
 
                             VerticalLayout {
                                 alignment: center; spacing: 3px;
                                 Text {
-                                    text: item.updated_label; font-size: 10px; color: root.text_sub;
+                                    text: item.updated_label; font-size: Typography.font-sm; color: root.text_sub;
                                     horizontal-alignment: right;
                                 }
                                 Text {
                                     text: item.message_count == 1 ? "1 message" : item.message_count + " messages";
-                                    font-size: 10px; font-weight: 700; color: root.text_sub;
+                                    font-size: Typography.font-sm; font-weight: 700; color: root.text_sub;
                                     horizontal-alignment: right;
                                 }
                             }
 
                             Rectangle {
-                                width: 58px; height: 30px; border-radius: 8px;
+                                width: 68px; height: 34px; border-radius: 8px;
                                 background: transparent; border-width: 1px; border-color: #D95B5B66;
                                 TouchArea { mouse-cursor: pointer; clicked => { root.delete_conversation(item.bot_id); } }
                                 Text {
-                                    text: "Delete"; font-size: 10px; font-weight: 700; color: #C24E4E;
+                                    text: "Delete"; font-size: Typography.font-sm; font-weight: 700; color: #C24E4E;
                                     horizontal-alignment: center; vertical-alignment: center;
                                 }
                             }

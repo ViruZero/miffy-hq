@@ -23,6 +23,50 @@
     }
 }
 
+// Shared two-tone monoline glyph drawn on a 24x24 viewbox. Base layers take
+// the theme's charcoal / silver-white stroke; accent layers take the deep
+// light-mode amber or dark-mode amber-gold. Used by the top bar and sidebar.
+export component TwoToneGlyph inherits Rectangle {
+    in property <string> base_path: "";
+    in property <string> base_fill_path: "";
+    in property <string> line_path: "";
+    in property <string> fill_path: "";
+    in property <color> base_color: #3E3A35;
+    in property <color> accent_color: #B4700D;
+    in property <length> glyph_size: 26px;
+    in property <length> stroke_w: 2.1px;
+
+    width: root.glyph_size;
+    height: root.glyph_size;
+
+    if root.base_path != "" : Path {
+        width: 100%; height: 100%;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
+        stroke: root.base_color; stroke-width: root.stroke_w;
+        stroke-line-cap: round; stroke-line-join: round; fill: transparent;
+        commands: root.base_path;
+    }
+    if root.base_fill_path != "" : Path {
+        width: 100%; height: 100%;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
+        fill: root.base_color; stroke: transparent;
+        commands: root.base_fill_path;
+    }
+    if root.line_path != "" : Path {
+        width: 100%; height: 100%;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
+        stroke: root.accent_color; stroke-width: root.stroke_w;
+        stroke-line-cap: round; stroke-line-join: round; fill: transparent;
+        commands: root.line_path;
+    }
+    if root.fill_path != "" : Path {
+        width: 100%; height: 100%;
+        viewbox-x: 0; viewbox-y: 0; viewbox-width: 24; viewbox-height: 24;
+        fill: root.accent_color; stroke: transparent;
+        commands: root.fill_path;
+    }
+}
+
 export global Icons {
     out property <string> menu:        "M 4 7 L 20 7 M 4 12 L 20 12 M 4 17 L 20 17";
     out property <string> close:       "M 6 6 L 18 18 M 18 6 L 6 18";
@@ -36,4 +80,39 @@ export global Icons {
     out property <string> monitor:     "M 3 5 L 21 5 L 21 16 L 3 16 Z M 8 20 L 16 20 M 12 16 L 12 20";
     out property <string> fullscreen:  "M 4 9 L 4 4 L 9 4 M 15 4 L 20 4 L 20 9 M 20 15 L 20 20 L 15 20 M 9 20 L 4 20 L 4 15";
     out property <string> minimize:    "M 9 4 L 9 9 L 4 9 M 15 4 L 15 9 L 20 9 M 20 15 L 15 15 L 15 20 M 4 15 L 9 15 L 9 20";
+    // Two-tone top-bar glyphs (24x24 viewbox). Base paths use the theme's
+    // charcoal / silver-white stroke; accent paths use deep amber / amber-gold.
+    out property <string> nav_home:             "M 2.6 11.4 L 12 2.9 L 21.4 11.4 M 5.1 9.2 L 5.1 19.5 Q 5.1 20.5 6.1 20.5 L 17.9 20.5 Q 18.9 20.5 18.9 19.5 L 18.9 9.2";
+    out property <string> nav_home_door:        "M 9.2 20.5 L 9.2 15.3 Q 9.2 13.2 11.3 13.2 L 12.7 13.2 Q 14.8 13.2 14.8 15.3 L 14.8 20.5 Z";
+    out property <string> nav_agents:           "M 8.4 7.2 L 15.6 7.2 Q 20.2 7.2 20.2 11.8 L 20.2 16 Q 20.2 20.6 15.6 20.6 L 8.4 20.6 Q 3.8 20.6 3.8 16 L 3.8 11.8 Q 3.8 7.2 8.4 7.2 Z M 12 5.4 L 12 7.2";
+    out property <string> nav_agents_dot:       "M 12 1.2 A 2 2 0 1 0 12 5.2 A 2 2 0 1 0 12 1.2 Z";
+    out property <string> nav_agents_eyes:      "M 9.2 12.6 A 1.3 1.3 0 1 0 9.2 15.2 A 1.3 1.3 0 1 0 9.2 12.6 Z M 14.8 12.6 A 1.3 1.3 0 1 0 14.8 15.2 A 1.3 1.3 0 1 0 14.8 12.6 Z";
+    out property <string> nav_chat:             "M 7.8 3.6 L 16.2 3.6 Q 21.2 3.6 21.2 8.6 L 21.2 12.4 Q 21.2 17.4 16.2 17.4 L 11.4 17.4 L 7 21 L 7 17.1 Q 2.8 16.6 2.8 12.4 L 2.8 8.6 Q 2.8 3.6 7.8 3.6 Z";
+    out property <string> nav_chat_lines:       "M 7.8 8.7 L 16.2 8.7 M 7.8 12.4 L 13.2 12.4";
+    out property <string> nav_tasks:            "M 8.2 4.4 L 7.2 4.4 Q 4 4.4 4 7.6 L 4 17.6 Q 4 20.8 7.2 20.8 L 16.8 20.8 Q 20 20.8 20 17.6 L 20 7.6 Q 20 4.4 16.8 4.4 L 15.8 4.4 M 9.6 3 L 14.4 3 Q 16 3 16 4.6 L 16 4.8 Q 16 6.4 14.4 6.4 L 9.6 6.4 Q 8 6.4 8 4.8 L 8 4.6 Q 8 3 9.6 3 Z M 13.7 10.9 L 17 10.9 M 13.7 16.3 L 17 16.3";
+    out property <string> nav_tasks_checks:     "M 7.3 10.6 L 9 12.3 L 11.6 9.2 M 7.3 16 L 9 17.7 L 11.6 14.6";
+    out property <string> nav_gear:             "M 9.2 5.2 L 10.1 4.9 L 10.4 2.2 L 13.6 2.2 L 13.9 4.9 L 14.8 5.2 L 15.7 5.6 L 17.7 3.9 L 20.1 6.3 L 18.4 8.3 L 18.8 9.2 L 19.1 10.1 L 21.8 10.4 L 21.8 13.6 L 19.1 13.9 L 18.8 14.8 L 18.4 15.7 L 20.1 17.7 L 17.7 20.1 L 15.7 18.4 L 14.8 18.8 L 13.9 19.1 L 13.6 21.8 L 10.4 21.8 L 10.1 19.1 L 9.2 18.8 L 8.3 18.4 L 6.3 20.1 L 3.9 17.7 L 5.6 15.7 L 5.2 14.8 L 4.9 13.9 L 2.2 13.6 L 2.2 10.4 L 4.9 10.1 L 5.2 9.2 L 5.6 8.3 L 3.9 6.3 L 6.3 3.9 L 8.3 5.6 Z";
+    out property <string> nav_gear_ring:        "M 12 8.9 A 3.1 3.1 0 1 0 12 15.1 A 3.1 3.1 0 1 0 12 8.9 Z";
+    // Window mode: outlined front window in the base tone with a second
+    // window peeking behind it at the top-right in amber (line only, no fill).
+    out property <string> nav_windowed:         "M 5.4 8.8 L 12.6 8.8 Q 15.2 8.8 15.2 11.4 L 15.2 18.6 Q 15.2 21.2 12.6 21.2 L 5.4 21.2 Q 2.8 21.2 2.8 18.6 L 2.8 11.4 Q 2.8 8.8 5.4 8.8 Z M 2.8 12.6 L 15.2 12.6";
+    out property <string> nav_windowed_accent:  "M 8.4 8.8 L 8.4 5.2 Q 8.4 2.8 10.8 2.8 L 18.2 2.8 Q 20.6 2.8 20.6 5.2 L 20.6 12.6 Q 20.6 15 18.2 15 L 15.2 15";
+    // Two-tone sidebar glyphs (24x24 viewbox) in the same monoline style as
+    // the top-bar nav icons. Base paths take the charcoal / silver-white
+    // stroke; accent paths take deep amber / amber-gold.
+    out property <string> nav_calendar:          "M 8 3 L 8 6.6 M 16 3 L 16 6.6 M 6.2 5.4 L 17.8 5.4 Q 20.8 5.4 20.8 8.4 L 20.8 17.8 Q 20.8 20.8 17.8 20.8 L 6.2 20.8 Q 3.2 20.8 3.2 17.8 L 3.2 8.4 Q 3.2 5.4 6.2 5.4 Z M 3.4 10 L 20.6 10";
+    out property <string> nav_calendar_accent:   "M 12 13.4 A 2 2 0 1 0 12 17.4 A 2 2 0 1 0 12 13.4 Z";
+    out property <string> nav_timer:             "M 9.8 2.6 L 14.2 2.6 M 12 2.6 L 12 5.8 M 17.6 8.2 L 19.4 6.4 M 12 5.8 A 7.8 7.8 0 1 0 12 21.4 A 7.8 7.8 0 1 0 12 5.8 Z";
+    out property <string> nav_timer_accent:      "M 12 13.6 L 15 10.6";
+    out property <string> nav_collapse:          "M 5.6 3.6 L 18.4 3.6 Q 21.4 3.6 21.4 6.6 L 21.4 17.4 Q 21.4 20.4 18.4 20.4 L 5.6 20.4 Q 2.6 20.4 2.6 17.4 L 2.6 6.6 Q 2.6 3.6 5.6 3.6 Z M 8.6 3.8 L 8.6 20.2";
+    out property <string> nav_collapse_accent:   "M 18 12 L 12.6 12 M 15 9.6 L 12.6 12 L 15 14.4";
+    out property <string> nav_expand:            "M 5.6 3.6 L 18.4 3.6 Q 21.4 3.6 21.4 6.6 L 21.4 17.4 Q 21.4 20.4 18.4 20.4 L 5.6 20.4 Q 2.6 20.4 2.6 17.4 L 2.6 6.6 Q 2.6 3.6 5.6 3.6 Z M 8.6 3.8 L 8.6 20.2";
+    out property <string> nav_expand_accent:     "M 12.6 12 L 18 12 M 15.6 9.6 L 18 12 L 15.6 14.4";
+    out property <string> nav_sticky:            "M 6 3.6 L 15.4 3.6 L 20.4 8.6 L 20.4 18 Q 20.4 20.4 18 20.4 L 6 20.4 Q 3.6 20.4 3.6 18 L 3.6 6 Q 3.6 3.6 6 3.6 Z M 15.4 3.8 L 15.4 8.6 L 20.2 8.6";
+    out property <string> nav_sticky_accent:     "M 7.6 12.4 L 13.4 12.4 M 7.6 15.8 L 11.6 15.8";
+    out property <string> nav_notebook:          "M 6.4 3.4 L 18 3.4 Q 20.6 3.4 20.6 6 L 20.6 18 Q 20.6 20.6 18 20.6 L 6.4 20.6 Q 4 20.6 4 18 L 4 6 Q 4 3.4 6.4 3.4 Z M 8.4 3.6 L 8.4 20.4";
+    out property <string> nav_notebook_accent:   "M 12.6 4.4 L 16.2 4.4 L 16.2 10.6 L 14.4 9.2 L 12.6 10.6 Z";
+    // Graduation cap: mortarboard + cap base in the base tone, tassel in amber.
+    out property <string> nav_classes:           "M 12 3.6 L 22 8.2 L 12 12.8 L 2 8.2 Z M 6.4 10.8 L 6.4 15.2 Q 6.4 19.2 12 19.2 Q 17.6 19.2 17.6 15.2 L 17.6 10.8";
+    out property <string> nav_classes_accent:    "M 19.8 9.4 L 19.8 16.2 M 19.8 16.2 L 18.4 18.8 M 19.8 16.2 L 21.2 18.8";
 }

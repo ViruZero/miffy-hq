@@ -1,0 +1,134 @@
+import { ClassItem } from "types.slint";
+import { Typography } from "typography.slint";
+
+// Classes slide-out card: header, primary import button, optional inline error
+// and the scrollable class list. Nothing else lives inside the card.
+export component ClassesPanel inherits Rectangle {
+    in property <bool> is_night: false;
+    in property <[ClassItem]> classes: [];
+    in property <bool> busy: false;
+    in property <string> error_text: "";
+
+    callback add_syllabus();
+    callback remove_class(string);
+
+    property <color> bg_panel: root.is_night ? #1A2234 : #F5EDE0;
+    property <color> border_col: root.is_night ? #313B4F : #D9CBB6;
+    property <color> bg_row: root.is_night ? #202A3D : #FBF7F0;
+    property <color> row_border: root.is_night ? #33415C : #E2D4BF;
+    property <color> text_main: root.is_night ? #F1F5F9 : #2F261F;
+    property <color> text_sub: root.is_night ? #94A3B8 : #6E6053;
+    property <color> accent: root.is_night ? #E89B4C : #7FA384;
+    property <color> accent_hover: root.is_night ? #F2A858 : #739777;
+    property <color> accent_busy: root.is_night ? #8A6632 : #9DB3A0;
+    property <color> chip_bg: root.is_night ? #2A3348 : #EFE6D7;
+    property <color> chip_hover: root.is_night ? #472B33 : #F7E2E4;
+    property <color> chip_border: root.is_night ? #3A4763 : #DCCDB8;
+    property <color> error_col: root.is_night ? #F87171 : #B3394A;
+
+    border-radius: 14px;
+    background: root.bg_panel;
+    border-width: 1.5px;
+    border-color: root.border_col;
+    drop-shadow-blur: 22px;
+    drop-shadow-offset-y: 8px;
+    drop-shadow-color: root.is_night ? #00000066 : #3A2A1C33;
+    clip: true;
+
+    // Swallow clicks on the card so the outside-click layer does not close it.
+    TouchArea { clicked => {} }
+
+    VerticalLayout {
+        padding: 16px; spacing: 10px;
+
+        Text {
+            text: "Classes";
+            font-size: Typography.font-heading;
+            font-weight: 700;
+            color: root.text_main;
+        }
+
+        Rectangle {
+            height: 40px;
+            border-radius: 10px;
+            background: root.busy ? root.accent_busy : (add_touch.has-hover ? root.accent_hover : root.accent);
+            animate background { duration: 120ms; easing: ease-out; }
+            add_touch := TouchArea {
+                mouse-cursor: root.busy ? default : pointer;
+                clicked => { if !root.busy { root.add_syllabus(); } }
+            }
+            Text {
+                text: root.busy ? "Reading syllabus..." : "+ Add Syllabus (PDF)";
+                font-size: Typography.font-btn;
+                font-weight: 700;
+                color: #FFFFFF;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.error_text != "" : Text {
+            text: root.error_text;
+            font-size: Typography.font-sm;
+            font-weight: 600;
+            color: root.error_col;
+            wrap: word-wrap;
+        }
+
+        Flickable {
+            vertical-stretch: 1;
+            content-height: class_list.preferred-height;
+            interactive: class_list.preferred-height > self.height;
+
+            class_list := VerticalLayout {
+                x: 0px; y: 0px;
+                width: parent.width;
+                spacing: 8px;
+                alignment: start;
+
+                for c in root.classes : Rectangle {
+                    height: 46px;
+                    border-radius: 10px;
+                    background: root.bg_row;
+                    border-width: 1px;
+                    border-color: root.row_border;
+
+                    HorizontalLayout {
+                        padding-left: 12px; padding-right: 8px; spacing: 8px;
+                        alignment: start;
+
+                        Text {
+                            text: c.course_title;
+                            font-size: Typography.font-body;
+                            font-weight: 700;
+                            color: root.text_main;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+
+                        Rectangle {
+                            height: 30px;
+                            y: (parent.height - self.height) / 2;
+                            width: remove_txt.preferred-width + 24px;
+                            border-radius: 8px;
+                            background: remove_touch.has-hover ? root.chip_hover : root.chip_bg;
+                            border-width: 1px;
+                            border-color: remove_touch.has-hover ? root.error_col : root.chip_border;
+                            animate background { duration: 120ms; easing: ease-out; }
+                            remove_touch := TouchArea { mouse-cursor: pointer; clicked => { root.remove_class(c.class_id); } }
+                            remove_txt := Text {
+                                text: "Remove";
+                                font-size: Typography.font-sm;
+                                font-weight: 700;
+                                color: remove_touch.has-hover ? root.error_col : root.text_sub;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

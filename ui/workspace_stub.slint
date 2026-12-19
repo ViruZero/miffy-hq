@@ -1,4 +1,6 @@
-﻿export component WorkspaceStub inherits Rectangle {
+﻿import { Typography } from "typography.slint";
+
+export component WorkspaceStub inherits Rectangle {
     in property <bool> is_night: false;
     in property <int> active_view: 6;
     callback back_to_dashboard();
@@ -30,16 +32,16 @@
                         : root.active_view == 7
                         ? "Today / Tomorrow / Upcoming task columns backed by SQLite, plus a pinned Upcoming Exams radar that automatically highlights exams and quizzes from Canvas."
                         : "Dot-grid project roadmapping board with draggable color sticky cards, checklists, and curved Bezier connector lines between ideas.";
-                    font-size: 13px; color: root.text_sub; wrap: word-wrap;
+                    font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap;
                 }
                 HorizontalLayout {
                     alignment: start;
                     Rectangle {
-                        height: 34px; border-radius: 8px; background: root.accent;
+                        height: 38px; border-radius: 10px; background: root.accent;
                         TouchArea { clicked => { root.back_to_dashboard(); } }
                         HorizontalLayout {
                             padding-left: 16px; padding-right: 16px;
-                            Text { text: "Back to HQ Office"; font-size: 12px; font-weight: 700; color: #FFFFFF; vertical-alignment: center; }
+                            Text { text: "Back to HQ Office"; font-size: Typography.font-sm; font-weight: 700; color: #FFFFFF; vertical-alignment: center; }
                         }
                     }
                 }

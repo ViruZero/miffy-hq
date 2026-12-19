@@ -801,9 +801,29 @@ fn load_feeds(db_path: &Path) -> Vec<DbFeed> {
 
 fn load_task_exams(db_path: &Path) -> Vec<DbEvent> {
     let Ok(conn) = Connection::open(db_path) else { return Vec::new(); };
-    let Ok(mut st) = conn.prepare(
-        "SELECT id, title, due_ymd FROM tasks WHERE is_exam = 1 AND completed = 0",
-    ) else { return Vec::new(); };
+    // Manual exam tasks are mirrored onto the Calendar here. Exam tasks that
+    // came from a Classes import already have their own calendar_events row
+    // (tagged with source_class_id), so skip them to avoid duplicate entries.
+    let has_source_class_column = {
+        let mut found = false;
+        if let Ok(mut st) = conn.prepare("PRAGMA table_info(tasks)") {
+            if let Ok(mut rows) = st.query([]) {
+                while let Ok(Some(row)) = rows.next() {
+                    if row.get::<_, String>(1).map(|name| name == "source_class_id").unwrap_or(false) {
+                        found = true;
+                        break;
+                    }
+                }
+            }
+        }
+        found
+    };
+    let sql = if has_source_class_column {
+        "SELECT id, title, due_ymd FROM tasks WHERE is_exam = 1 AND completed = 0 AND (source_class_id IS NULL OR source_class_id = '')"
+    } else {
+        "SELECT id, title, due_ymd FROM tasks WHERE is_exam = 1 AND completed = 0"
+    };
+    let Ok(mut st) = conn.prepare(sql) else { return Vec::new(); };
     st.query_map([], |r| {
         let task_id: i64 = r.get(0)?;
         Ok(DbEvent {
@@ -912,6 +932,40 @@ mod tests {
         assert_eq!((cal.mini_year, cal.mini_month), (today.year(), today.month()));
         assert_eq!(cal.selected_date, today);
 
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn class_exam_tasks_are_not_mirrored_twice_into_the_calendar() {
+        let path = std::env::temp_dir()
+            .join(format!("miffy_cal_class_exam_test_{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        crate::classes::store::ensure_schema(&path).unwrap();
+        {
+            let conn = Connection::open(&path).unwrap();
+            // Manual exam task: has no linked calendar row, so it still mirrors.
+            conn.execute(
+                "INSERT INTO tasks (title, list_name, due_ymd, is_exam, completed) VALUES ('Manual Midterm', 'School', '2027-03-02', 1, 0)",
+                [],
+            ).unwrap();
+            // Synced class exam: real calendar row plus linked task row.
+            conn.execute(
+                "INSERT INTO calendar_events (uid, title, date_ymd, start_time, end_time, category, source_feed_id, source_class_id)
+                 VALUES ('class_cls_1_0', 'Class Midterm', '2027-03-01', 'All Day', '', 'Exams', NULL, 'cls_1')",
+                [],
+            ).unwrap();
+            conn.execute(
+                "INSERT INTO tasks (title, list_name, due_ymd, is_exam, completed, source_class_id)
+                 VALUES ('Class Midterm', 'Mechanics of Solids', '2027-03-01', 1, 0, 'cls_1')",
+                [],
+            ).unwrap();
+        }
+        let mirrored = load_task_exams(&path);
+        assert_eq!(mirrored.len(), 1, "only the manual exam task may be mirrored");
+        assert_eq!(mirrored[0].title, "Manual Midterm");
+        let events = load_all_events(&path);
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].title, "Class Midterm");
         let _ = std::fs::remove_file(&path);
     }
 }

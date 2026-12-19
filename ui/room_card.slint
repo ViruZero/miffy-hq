@@ -1,4 +1,5 @@
 ﻿import { BotItem } from "types.slint";
+import { Typography } from "typography.slint";
 
 export component RoomCard inherits Rectangle {
     in property <BotItem> bot;
@@ -209,12 +210,12 @@ export component RoomCard inherits Rectangle {
 
         Text {
             x: 4px + root.anim_phase * 14px; y: 30px - root.anim_phase * 26px;
-            text: "z"; font-size: 11px; font-weight: 700; color: #F5B95A;
+            text: "z"; font-size: Typography.font-sm; font-weight: 700; color: #F5B95A;
             opacity: (1.0 - root.anim_phase) * 0.95;
         }
         Text {
             x: 12px + root.p2 * 16px; y: 28px - root.p2 * 28px;
-            text: "Z"; font-size: 14px; font-weight: 700; color: #F5B95A;
+            text: "Z"; font-size: Typography.font-sm; font-weight: 700; color: #F5B95A;
             opacity: (1.0 - root.p2) * 0.95;
         }
     }
@@ -222,13 +223,13 @@ export component RoomCard inherits Rectangle {
     // REACTIVE / ACTIVITY THOUGHT BUBBLE
     if root.bot.emote_text != "" : Rectangle {
         x: root.hit_x + (root.hit_w - self.width) / 2;
-        y: root.hit_y - 22px;
-        width: 40px; height: 21px; border-radius: 10.5px;
+        y: root.hit_y - 28px;
+        width: 48px; height: 26px; border-radius: 13px;
         background: root.bot.emote_text == "!" ? #DC2626 : (root.is_night ? #1E293BE6 : #FFFFFFE6);
         border-width: 1px;
         border-color: root.bot.emote_text == "!" ? #FCA5A5 : (root.is_night ? #475569 : #C8A882);
         Text {
-            text: root.bot.emote_text; font-size: 10px; font-weight: 700;
+            text: root.bot.emote_text; font-size: Typography.font-sm; font-weight: 700;
             color: root.bot.emote_text == "!" ? #FFFFFF : (root.is_night ? #F8FAFC : #2B221B);
             horizontal-alignment: center; vertical-alignment: center;
         }
@@ -246,12 +247,13 @@ export component RoomCard inherits Rectangle {
         HorizontalLayout {
             alignment: start;
             Rectangle {
+                width: 260px;
                 border-radius: 8px;
                 background: root.is_night ? #111827CC : #FAF5EBCC;
                 VerticalLayout {
-                    padding-left: 8px; padding-right: 8px; padding-top: 5px; padding-bottom: 5px; spacing: 1px;
-                    Text { text: root.bot.room; font-size: 13px; font-weight: 700; color: root.is_night ? #F1F5F9 : #3A2E25; }
-                    Text { text: root.bot.name + "  •  " + root.bot.role; font-size: 10px; color: root.is_night ? #94A3B8 : #6E5D4F; }
+                    padding-left: 9px; padding-right: 9px; padding-top: 6px; padding-bottom: 6px; spacing: 1px;
+                    Text { text: root.bot.room; font-size: Typography.font-body; font-weight: 700; color: root.is_night ? #F1F5F9 : #3A2E25; overflow: elide; }
+                    Text { text: root.bot.name + "  •  " + root.bot.role; font-size: Typography.font-sm; color: root.is_night ? #94A3B8 : #6E5D4F; overflow: elide; }
                 }
             }
         }
@@ -259,7 +261,7 @@ export component RoomCard inherits Rectangle {
         HorizontalLayout {
             alignment: start;
             Rectangle {
-                height: 22px; border-radius: 11px;
+                height: 26px; border-radius: 13px;
                 background: root.bot.status == "ACTIVE" ? #5E9B6E
                           : root.bot.status == "WAKING" ? #E89B4C
                           : root.bot.status == "ALERT" ? #D95B5B
@@ -267,7 +269,7 @@ export component RoomCard inherits Rectangle {
                 HorizontalLayout {
                     padding-left: 10px; padding-right: 10px;
                     Text {
-                        text: root.bot.status; font-size: 10px; font-weight: 700; vertical-alignment: center;
+                        text: root.bot.status; font-size: Typography.font-sm; font-weight: 700; vertical-alignment: center;
                         color: (root.bot.status == "ACTIVE" || root.bot.status == "ALERT" || root.bot.status == "WAKING")
                              ? #FFFFFF : (root.is_night ? #CBD5E1 : #5A4A3E);
                     }

@@ -1357,9 +1357,11 @@ fn center(window: &UpdaterWindow) {
         let width = (420.0 * scale).round() as i32;
         let height = (560.0 * scale).round() as i32;
 
-        // The main app opens on the top monitor. Put the updater there too so
-        // the handoff does not jump across the desktop.
-        if let Some(monitor) = crate::window::find_top_monitor() {
+        // The main app opens on the secondary monitor when one is connected.
+        // Put the updater on the same display so the handoff does not jump
+        // across the desktop.
+        if let Some(choice) = crate::window::find_secondary_monitor() {
+            let monitor = choice.rect;
             let x = monitor.left + ((monitor.width - width) / 2).max(0);
             let y = monitor.top + ((monitor.height - height) / 2).max(0);
             window.window().set_position(PhysicalPosition::new(x, y));
@@ -1511,8 +1513,8 @@ mod tests {
     #[test]
     fn names_the_versioned_setup_asset() {
         assert_eq!(
-            setup_asset_name("v0.1.4"),
-            "Miffy-HQ-Setup-v0.1.4.exe"
+            setup_asset_name("v1.4.0"),
+            "Miffy-HQ-Setup-v1.4.0.exe"
         );
     }
 

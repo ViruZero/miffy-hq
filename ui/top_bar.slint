@@ -1,4 +1,142 @@
-﻿import { MiffyIcon, Icons } from "icons.slint";
+import { Icons, TwoToneGlyph } from "icons.slint";
+import { Typography } from "typography.slint";
+
+// Shared color set for every top-bar control so the nav pill, utility buttons
+// and active underline stay in sync in both themes.
+struct TopColors {
+    icon: color,
+    accent: color,
+    label_idle: color,
+    label_active: color,
+    active_bg: color,
+    active_hover_bg: color,
+    active_pressed_bg: color,
+    active_border: color,
+    tab_hover_bg: color,
+    tab_pressed_bg: color,
+    tab_hover_border: color,
+    btn_hover_bg: color,
+    btn_pressed_bg: color,
+    btn_hover_border: color,
+}
+
+// One tab inside the right-hand nav pill: 26 px glyph box (~21 px visual) + optional 1-word label.
+// When the bar turns compact the label drops away and only the glyph stays.
+component TopNavTab inherits Rectangle {
+    in property <string> label;
+    in property <string> tip: "";
+    in property <bool> active: false;
+    in property <bool> compact: false;
+    in property <string> base_path;
+    in property <string> base_fill_path: "";
+    in property <string> line_path: "";
+    in property <string> fill_path: "";
+    in property <TopColors> colors;
+    callback clicked();
+
+    property <bool> hovered: touch.has-hover;
+    property <bool> pressed: touch.pressed;
+
+    height: 38px;
+    border-radius: 10px;
+    background: root.active
+        ? (root.pressed ? root.colors.active_pressed_bg : (root.hovered ? root.colors.active_hover_bg : root.colors.active_bg))
+        : (root.pressed ? root.colors.tab_pressed_bg : (root.hovered ? root.colors.tab_hover_bg : transparent));
+    border-width: 1px;
+    border-color: root.active ? root.colors.active_border : (root.hovered ? root.colors.tab_hover_border : transparent);
+    animate background { duration: 120ms; easing: ease-out; }
+    animate border-color { duration: 120ms; easing: ease-out; }
+
+    HorizontalLayout {
+        padding-left: root.compact ? 9px : 11px;
+        padding-right: root.compact ? 9px : 11px;
+        spacing: root.compact ? 0px : 7px;
+        alignment: center;
+
+        Rectangle {
+            width: 26px; height: 26px;
+            y: (parent.height - self.height) / 2;
+            background: transparent;
+            TwoToneGlyph {
+                base_path: root.base_path; base_fill_path: root.base_fill_path;
+                line_path: root.line_path; fill_path: root.fill_path;
+                base_color: root.colors.icon; accent_color: root.colors.accent;
+            }
+        }
+        if !root.compact : Text {
+            text: root.label;
+            font-size: Typography.font-sm;
+            font-weight: root.active ? 700 : 600;
+            color: root.active ? root.colors.label_active : root.colors.label_idle;
+            vertical-alignment: center;
+        }
+    }
+
+    // Crisp amber underline marks the active tab.
+    if root.active : Rectangle {
+        x: root.compact ? (parent.width - 18px) / 2 : 12px;
+        y: parent.height - 4px;
+        width: root.compact ? 18px : parent.width - 24px;
+        height: 2.5px;
+        border-radius: 1.25px;
+        background: root.colors.accent;
+    }
+
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Tooltip { text: @markdown("\{root.tip}"); }
+}
+
+// Icon-only utility button (Window mode, Settings). 40x40 hit target with a
+// 26 px glyph box (~21 px visual) centred inside.
+component TopIconButton inherits Rectangle {
+    in property <string> tip: "";
+    in property <bool> active: false;
+    in property <string> base_path;
+    in property <string> base_fill_path: "";
+    in property <string> line_path: "";
+    in property <string> fill_path: "";
+    in property <TopColors> colors;
+    in property <color> accent_col: root.colors.accent;
+    callback clicked();
+
+    property <bool> hovered: touch.has-hover;
+    property <bool> pressed: touch.pressed;
+
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    background: root.active
+        ? (root.pressed ? root.colors.active_pressed_bg : (root.hovered ? root.colors.active_hover_bg : root.colors.active_bg))
+        : (root.pressed ? root.colors.btn_pressed_bg : (root.hovered ? root.colors.btn_hover_bg : transparent));
+    border-width: 1px;
+    border-color: root.active ? root.colors.active_border : (root.hovered ? root.colors.btn_hover_border : transparent);
+    animate background { duration: 120ms; easing: ease-out; }
+    animate border-color { duration: 120ms; easing: ease-out; }
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 26px; height: 26px;
+        background: transparent;
+        TwoToneGlyph {
+            base_path: root.base_path; base_fill_path: root.base_fill_path;
+            line_path: root.line_path; fill_path: root.fill_path;
+            base_color: root.colors.icon; accent_color: root.accent_col;
+        }
+    }
+
+    if root.active : Rectangle {
+        x: (parent.width - 18px) / 2;
+        y: parent.height - 5px;
+        width: 18px;
+        height: 2.5px;
+        border-radius: 1.25px;
+        background: root.colors.accent;
+    }
+
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    Tooltip { text: @markdown("\{root.tip}"); }
+}
 
 export component TopBar inherits Rectangle {
     in property <bool> is_night: false;
@@ -12,102 +150,190 @@ export component TopBar inherits Rectangle {
     callback select_view(int);
     callback toggle_theme();
     callback toggle_fullscreen();
-    callback quit_app();
 
-    property <color> bg_bar: root.is_night ? #1A2234 : #FBF7F0;
-    property <color> pill_active: root.is_night ? #2A3550 : #EAE0CF;
-    property <color> border_tint: root.is_night ? #2C3852 : #DFD3C0;
-    property <color> text_main: root.is_night ? #F1F5F9 : #26211D;
-    property <color> text_sub: root.is_night ? #94A3B8 : #7A6E63;
-    property <color> live_green: root.server_live ? #4E8F5F : #D98A3C;
+    // Responsive guard: below a 1024 px window (bar width < 1000 px) drop only
+    // the four tab labels so the larger glyphs and their tooltips stay visible.
+    property <bool> compact: root.width < 1000px;
 
-    height: 58px; border-radius: 12px; background: root.bg_bar; border-width: 1px; border-color: root.border_tint;
+    // Light: warm cream storybook bar. Dark: slate-navy bar kept from before.
+    property <color> bg_bar: root.is_night ? #151D2C : #F5EDE0;
+    property <color> border_bar: root.is_night ? #2C3852 : #D9CBB6;
+    property <color> bg_dock: root.is_night ? #0E1522 : #ECE1CE;
+    property <color> border_dock: root.is_night ? #2C3852 : #D9CBB6;
+    property <color> divider_col: root.is_night ? #33415C : #CFC0A9;
+    property <color> text_main: root.is_night ? #F1F5F9 : #2B2620;
+    property <color> text_sub: root.is_night ? #94A3B8 : #6B6155;
+    property <color> live_col: root.server_live
+        ? (root.is_night ? #7FC495 : #2F7049)
+        : (root.is_night ? root.accent_col : #8A5706);
+    property <color> icon_col: root.is_night ? #DCE3EE : #3E3A35;
+    property <color> accent_col: root.is_night ? #F2B035 : #B4700D;
+    property <color> label_idle: root.is_night ? #DCE3EE : #5E564C;
+    property <color> label_active: root.is_night ? #FFFFFF : #2B2620;
+    property <color> pill_active: root.is_night ? #27334C : #FBF7F0;
+    property <color> pill_active_hover: root.is_night ? #303E5C : #FFFFFF;
+    property <color> pill_active_pressed: root.is_night ? #384767 : #F2EBDF;
+    property <color> pill_active_border: root.is_night ? #3D4E70 : #D9CBB6;
+
+    property <color> switch_track: root.is_night ? #0F1624 : #E4D7C3;
+    property <color> switch_border: root.is_night ? #2C3852 : #D5C6AF;
+    property <color> switch_knob: root.is_night ? #F8FAFC : #FBF7F0;
+    property <color> switch_knob_border: root.is_night ? #F8FAFC : #D9CBB6;
+    property <color> switch_idle: root.is_night ? #64748B : #9A8A76;
+
+    property <TopColors> colors: {
+        icon: root.icon_col,
+        accent: root.accent_col,
+        label_idle: root.label_idle,
+        label_active: root.label_active,
+        active_bg: root.pill_active,
+        active_hover_bg: root.pill_active_hover,
+        active_pressed_bg: root.pill_active_pressed,
+        active_border: root.pill_active_border,
+        tab_hover_bg: root.is_night ? #94A3B824 : #E2D5C1,
+        tab_pressed_bg: root.is_night ? #94A3B838 : #D8C9B3,
+        tab_hover_border: root.is_night ? #94A3B83D : #D2C2AA,
+        btn_hover_bg: root.is_night ? #94A3B824 : #E9DECC,
+        btn_pressed_bg: root.is_night ? #94A3B838 : #DDD0BB,
+        btn_hover_border: root.is_night ? #94A3B83D : #D9CBB6,
+    };
+
+    property <string> menu_tip: root.sidebar_open ? "Close Sidebar" : "Open Sidebar";
+    property <string> windowed_tip: root.is_fullscreen ? "Switch to Windowed Mode" : "Return to Fullscreen";
+
+    height: 58px; border-radius: 12px; background: root.bg_bar; border-width: 1px; border-color: root.border_bar;
 
     HorizontalLayout {
-        padding-left: 14px; padding-right: 14px; spacing: 12px; alignment: space-between;
+        x: 0px; y: 0px; width: 100%; height: 100%;
+        padding-left: 12px; padding-right: 12px; spacing: 8px;
 
+        // LEFT: sidebar drawer toggle + brand / live status.
         HorizontalLayout {
-            spacing: 12px; alignment: start;
+            alignment: start; spacing: 10px;
+
             Rectangle {
-                width: 36px; height: 36px; y: (parent.height - self.height) / 2; border-radius: 8px;
-                background: root.sidebar_open ? root.pill_active : transparent;
-                border-width: 1px; border-color: root.sidebar_open ? root.border_tint : transparent;
-                TouchArea { clicked => { root.toggle_sidebar(); } }
+                width: 40px; height: 40px; y: (parent.height - self.height) / 2; border-radius: 11px;
+                background: root.sidebar_open
+                    ? root.colors.active_bg
+                    : (menu_touch.pressed ? root.colors.btn_pressed_bg : (menu_touch.has-hover ? root.colors.btn_hover_bg : transparent));
+                border-width: 1px;
+                border-color: root.sidebar_open
+                    ? root.colors.active_border
+                    : (menu_touch.has-hover ? root.colors.btn_hover_border : transparent);
+                animate background { duration: 120ms; easing: ease-out; }
+                animate border-color { duration: 120ms; easing: ease-out; }
                 VerticalLayout {
-                    alignment: center; padding-left: 9px; padding-right: 9px; spacing: 4px;
-                    for _ in 3 : Rectangle { height: 2px; border-radius: 1px; background: root.text_main; }
+                    alignment: center; padding-left: 11px; padding-right: 11px; spacing: 4px;
+                    for _ in 3 : Rectangle { height: 2px; border-radius: 1px; background: root.sidebar_open ? root.accent_col : root.icon_col; }
                 }
+                menu_touch := TouchArea { mouse-cursor: pointer; clicked => { root.toggle_sidebar(); } }
+                Tooltip { text: @markdown("\{root.menu_tip}"); }
             }
+
             VerticalLayout {
                 alignment: center; spacing: 2px;
                 Text { text: "Miffy HQ — Mission Control"; font-size: 16px; font-weight: 700; color: root.text_main; }
                 HorizontalLayout {
                     spacing: 5px; alignment: start;
-                    Rectangle { width: 7px; height: 7px; y: 4px; border-radius: 3.5px; background: root.live_green; }
-                    Text { text: root.server_live ? "LIVE" : "LOCAL"; font-size: 10px; font-weight: 700; color: root.live_green; vertical-alignment: center; }
-                    Text { text: "•  " + root.live_subtitle; font-size: 10px; color: root.text_sub; vertical-alignment: center; }
+                    Rectangle { width: 7px; height: 7px; y: 5px; border-radius: 3.5px; background: root.live_col; }
+                    Text { text: root.server_live ? "LIVE" : "LOCAL"; font-size: Typography.font-sm; font-weight: 700; color: root.live_col; vertical-alignment: center; }
+                    Text { text: "•  " + root.live_subtitle; font-size: Typography.font-sm; color: root.text_sub; vertical-alignment: center; }
                 }
             }
         }
 
+        // The single flexible spacer between the title block and the nav pill.
+        Rectangle { horizontal-stretch: 1; background: transparent; }
+
+        // RIGHT: nav pill, theme slider, divider, Window mode, Settings.
         HorizontalLayout {
-            spacing: 6px; alignment: end;
-            for tab_item in [
-                { id: 0, label: "Dashboard" },
-                { id: 1, label: "Agents" },
-                { id: 2, label: "Chat History" },
-                { id: 3, label: "Task Manager" },
-                { id: 4, label: "Settings" },
-            ] : Rectangle {
-                height: 34px; y: (parent.height - self.height) / 2; border-radius: 8px;
-                background: root.active_view == tab_item.id ? root.pill_active : transparent;
-                TouchArea { clicked => { root.select_view(tab_item.id); } }
+            alignment: end; spacing: 6px;
+
+            Rectangle {
+                height: 46px; y: (parent.height - self.height) / 2; border-radius: 14px;
+                background: root.bg_dock; border-width: 1px; border-color: root.border_dock;
                 HorizontalLayout {
-                    padding-left: 13px; padding-right: 13px;
-                    Text {
-                        text: tab_item.label; font-size: 13px;
-                        font-weight: root.active_view == tab_item.id ? 700 : 500;
-                        color: root.active_view == tab_item.id ? root.text_main : root.text_sub;
-                        vertical-alignment: center;
+                    padding: 4px; spacing: 2px; alignment: center;
+                    TopNavTab {
+                        compact: root.compact; colors: root.colors;
+                        label: "Home"; tip: "Dashboard";
+                        base_path: Icons.nav_home; fill_path: Icons.nav_home_door;
+                        active: root.active_view == 0;
+                        clicked => { root.select_view(0); }
+                    }
+                    TopNavTab {
+                        compact: root.compact; colors: root.colors;
+                        label: "Agents"; tip: "Agents";
+                        base_path: Icons.nav_agents; base_fill_path: Icons.nav_agents_eyes; fill_path: Icons.nav_agents_dot;
+                        active: root.active_view == 1;
+                        clicked => { root.select_view(1); }
+                    }
+                    TopNavTab {
+                        compact: root.compact; colors: root.colors;
+                        label: "Chat"; tip: "Chat History";
+                        base_path: Icons.nav_chat; line_path: Icons.nav_chat_lines;
+                        active: root.active_view == 2;
+                        clicked => { root.select_view(2); }
+                    }
+                    TopNavTab {
+                        compact: root.compact; colors: root.colors;
+                        label: "Tasks"; tip: "Task Manager";
+                        base_path: Icons.nav_tasks; line_path: Icons.nav_tasks_checks;
+                        active: root.active_view == 3;
+                        clicked => { root.select_view(3); }
                     }
                 }
             }
 
-            Rectangle { width: 1px; height: 22px; y: (parent.height - self.height) / 2; background: root.border_tint; }
-            Rectangle { width: 4px; background: transparent; }
-
+            // Day / Night slider, styled with the light or dark theme tokens.
             Rectangle {
-                width: 68px; height: 30px; y: (parent.height - self.height) / 2; border-radius: 15px;
-                background: root.is_night ? #111827 : #EFE7D8; border-width: 1px; border-color: root.border_tint;
-                TouchArea { clicked => { root.toggle_theme(); } }
+                width: 68px; height: 40px; y: (parent.height - self.height) / 2;
+                background: transparent;
                 Rectangle {
-                    x: root.is_night ? 35px : 3px; y: 3px; width: 30px; height: 24px; border-radius: 12px;
-                    background: root.is_night ? #2B3958 : #FFFFFF;
-                    animate x { duration: 180ms; easing: ease-out; }
+                    x: 0px; y: 5px; width: 68px; height: 30px; border-radius: 15px;
+                    background: root.switch_track; border-width: 1px; border-color: root.switch_border;
+                    Rectangle {
+                        x: root.is_night ? 35px : 3px; y: 3px; width: 30px; height: 24px; border-radius: 12px;
+                        background: root.switch_knob;
+                        border-width: 1px; border-color: root.switch_knob_border;
+                        animate x { duration: 180ms; easing: ease-out; }
+                    }
+                    Rectangle {
+                        x: 13px; y: 10px; width: 10px; height: 10px; border-radius: 5px;
+                        background: root.is_night ? root.switch_idle : root.accent_col;
+                    }
+                    Rectangle {
+                        x: 45px; y: 10px; width: 10px; height: 10px; border-radius: 5px;
+                        background: root.is_night ? root.accent_col : root.switch_idle;
+                    }
+                    Rectangle {
+                        x: 49px; y: 8px; width: 8px; height: 8px; border-radius: 4px;
+                        background: root.is_night ? root.switch_knob : root.switch_track;
+                    }
                 }
-                Rectangle { x: 13px; y: 10px; width: 10px; height: 10px; border-radius: 5px; background: root.is_night ? #64748B : #E59B38; }
-                Rectangle { x: 45px; y: 10px; width: 10px; height: 10px; border-radius: 5px; background: root.is_night ? #F3D58D : #9E9183; }
-                Rectangle { x: 49px; y: 8px; width: 8px; height: 8px; border-radius: 4px; background: root.is_night ? #2B3958 : #EFE7D8; }
+                theme_touch := TouchArea { mouse-cursor: pointer; clicked => { root.toggle_theme(); } }
+                Tooltip { text: @markdown("Switch Day / Night Theme"); }
             }
 
-            // Borderless fullscreen hides the Windows title bar, so the header
-            // carries its own Windowed toggle and Close button.
-            if root.is_fullscreen : Rectangle { width: 4px; background: transparent; }
-            if root.is_fullscreen : Rectangle {
-                width: 100px; height: 30px; y: (parent.height - self.height) / 2; border-radius: 15px;
-                background: fullscreen_touch.has-hover ? root.pill_active : transparent;
-                border-width: 1px; border-color: root.border_tint;
-                fullscreen_touch := TouchArea { mouse-cursor: pointer; clicked => { root.toggle_fullscreen(); } }
-                Text {
-                    text: "Windowed · F11"; font-size: 10.5px; font-weight: 700;
-                    color: root.text_main; horizontal-alignment: center; vertical-alignment: center;
-                }
+            Rectangle { width: 1px; height: 24px; y: (parent.height - self.height) / 2; background: root.divider_col; }
+
+            // Window mode toggle sits directly left of Settings.
+            TopIconButton {
+                colors: root.colors;
+                y: (parent.height - self.height) / 2;
+                base_path: Icons.nav_windowed; line_path: Icons.nav_windowed_accent;
+                accent_col: root.is_night ? #F2B035 : #C98212;
+                tip: root.windowed_tip;
+                clicked => { root.toggle_fullscreen(); }
             }
-            if root.is_fullscreen : Rectangle {
-                width: 30px; height: 30px; y: (parent.height - self.height) / 2; border-radius: 15px;
-                background: close_touch.has-hover ? (root.is_night ? #3A2430 : #E7BCA9) : transparent;
-                close_touch := TouchArea { mouse-cursor: pointer; clicked => { root.quit_app(); } }
-                MiffyIcon { x: 8px; y: 8px; size: 14px; path_data: Icons.close; icon_color: root.text_main; }
+
+            // Settings gear sits flush in the far-right corner.
+            TopIconButton {
+                colors: root.colors;
+                y: (parent.height - self.height) / 2;
+                base_path: Icons.nav_gear; line_path: Icons.nav_gear_ring;
+                active: root.active_view == 4; tip: "Settings";
+                clicked => { root.select_view(4); }
             }
         }
     }

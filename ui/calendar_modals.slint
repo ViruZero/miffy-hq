@@ -1,4 +1,5 @@
 import { CalFeedItem } from "types.slint";
+import { Typography } from "typography.slint";
 
 export component NewEventModal inherits Rectangle {
     in property <string> default_title: "";
@@ -19,7 +20,7 @@ export component NewEventModal inherits Rectangle {
     TouchArea { clicked => { root.close_modal(); } }
 
     Rectangle {
-        width: 440px; height: 374px;
+        width: 460px; height: 452px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         border-radius: 16px;
@@ -57,15 +58,15 @@ export component NewEventModal inherits Rectangle {
                         }
                         Text {
                             text: "Keep it small and gentle. You can change it later.";
-                            font-size: 10.5px; color: #8B7E6B;
+                            font-size: Typography.font-sm; color: #8B7E6B;
                         }
                     }
                     Rectangle {
-                        width: 27px; height: 27px; border-radius: 14px;
+                        width: 30px; height: 30px; border-radius: 15px;
                         background: #F2E7D4; border-width: 1px; border-color: #D8C6AB;
                         TouchArea { clicked => { root.close_modal(); } }
                         Text {
-                            text: "x"; font-size: 12px; font-weight: 700; color: #8B7E6B;
+                            text: "x"; font-size: Typography.font-sm; font-weight: 700; color: #8B7E6B;
                             horizontal-alignment: center; vertical-alignment: center;
                         }
                     }
@@ -73,17 +74,17 @@ export component NewEventModal inherits Rectangle {
 
                 Rectangle { height: 1px; background: #E7DAC6; }
 
-                Text { text: "Event title"; font-size: 10.5px; font-weight: 700; color: #8B7E6B; }
+                Text { text: "Event title"; font-size: Typography.font-sm; font-weight: 700; color: #8B7E6B; }
                 Rectangle {
-                    height: 36px; border-radius: 8px; background: #FFFDF8;
+                    height: 40px; border-radius: 8px; background: #FFFDF8;
                     border-width: 1px; border-color: #D8C6AB;
                     if root.title_draft == "" : Text {
                         x: 10px; height: parent.height; vertical-alignment: center;
-                        text: "e.g. Coffee with Miffy"; font-size: 12px; color: #A99B87;
+                        text: "e.g. Coffee with Miffy"; font-size: Typography.font-sm; color: #A99B87;
                     }
                     TextInput {
                         x: 10px; width: parent.width - 20px; height: parent.height;
-                        vertical-alignment: center; color: #3C3328; font-size: 12px;
+                        vertical-alignment: center; color: #3C3328; font-size: Typography.font-body;
                         text <=> root.title_draft;
                     }
                 }
@@ -92,47 +93,47 @@ export component NewEventModal inherits Rectangle {
                     spacing: 8px;
                     VerticalLayout {
                         horizontal-stretch: 1; spacing: 4px;
-                        Text { text: "Date"; font-size: 10.5px; font-weight: 700; color: #8B7E6B; }
+                        Text { text: "Date"; font-size: Typography.font-sm; font-weight: 700; color: #8B7E6B; }
                         Rectangle {
-                            height: 34px; border-radius: 8px; background: #FFFDF8;
+                            height: 38px; border-radius: 8px; background: #FFFDF8;
                             border-width: 1px; border-color: #D8C6AB;
                             TextInput {
                                 x: 9px; width: parent.width - 18px; height: parent.height;
-                                vertical-alignment: center; color: #3C3328; font-size: 11.5px;
+                                vertical-alignment: center; color: #3C3328; font-size: Typography.font-sm;
                                 text <=> root.date_draft;
                             }
                         }
                     }
                     VerticalLayout {
-                        width: 150px; spacing: 4px;
-                        Text { text: "Time"; font-size: 10.5px; font-weight: 700; color: #8B7E6B; }
+                        width: 160px; spacing: 4px;
+                        Text { text: "Time"; font-size: Typography.font-sm; font-weight: 700; color: #8B7E6B; }
                         Rectangle {
-                            height: 34px; border-radius: 8px; background: #FFFDF8;
+                            height: 38px; border-radius: 8px; background: #FFFDF8;
                             border-width: 1px; border-color: #D8C6AB;
                             TextInput {
                                 x: 9px; width: parent.width - 18px; height: parent.height;
-                                vertical-alignment: center; color: #3C3328; font-size: 11.5px;
+                                vertical-alignment: center; color: #3C3328; font-size: Typography.font-sm;
                                 text <=> root.time_draft;
                             }
                         }
                     }
                 }
                 Text {
-                    text: "Use 09:00, 2:30 PM, or All Day. A start time gets a 60 minute block.";
-                    font-size: 9.5px; color: #A99B87;
+                    text: "Use 09:00, 2:30 PM, or All Day. A start time gets a 60 min block.";
+                    font-size: Typography.font-sm; color: #A99B87; wrap: word-wrap;
                 }
 
-                Text { text: "Category"; font-size: 10.5px; font-weight: 700; color: #8B7E6B; }
+                Text { text: "Category"; font-size: Typography.font-sm; font-weight: 700; color: #8B7E6B; }
                 HorizontalLayout {
                     spacing: 5px;
                     for c in ["Personal", "Classes", "Exams", "Work", "Canvas"] : Rectangle {
-                        horizontal-stretch: 1; height: 27px; border-radius: 13.5px;
+                        horizontal-stretch: 1; height: 30px; border-radius: 15px;
                         background: root.cat_pick == c ? #D9784A : #F6ECD9;
                         border-width: 1px;
                         border-color: root.cat_pick == c ? #C9673A : #D8C6AB;
                         TouchArea { clicked => { root.cat_pick = c; } }
                         Text {
-                            text: c; font-size: 10px; font-weight: 700;
+                            text: c; font-size: Typography.font-sm; font-weight: 700; overflow: elide;
                             color: root.cat_pick == c ? #FFFFFF : #6E5D4F;
                             horizontal-alignment: center; vertical-alignment: center;
                         }
@@ -144,16 +145,16 @@ export component NewEventModal inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px;
                     Rectangle {
-                        height: 38px; border-radius: 9px; background: #F2E7D4;
+                        height: 40px; border-radius: 9px; background: #F2E7D4;
                         border-width: 1px; border-color: #D8C6AB;
                         TouchArea { clicked => { root.close_modal(); } }
                         HorizontalLayout {
                             padding-left: 18px; padding-right: 18px;
-                            Text { text: "Cancel"; font-size: 12px; font-weight: 700; color: #6E5D4F; vertical-alignment: center; }
+                            Text { text: "Cancel"; font-size: Typography.font-btn; font-weight: 700; color: #6E5D4F; vertical-alignment: center; }
                         }
                     }
                     Rectangle {
-                        horizontal-stretch: 1; height: 38px; border-radius: 9px; background: #D9784A;
+                        horizontal-stretch: 1; height: 40px; border-radius: 9px; background: #D9784A;
                         opacity: root.title_draft != "" ? 1 : 0.45;
                         TouchArea {
                             enabled: root.title_draft != "";
@@ -164,7 +165,7 @@ export component NewEventModal inherits Rectangle {
                         }
                         Text {
                             text: root.editing ? "Save Changes" : "Add to Calendar";
-                            font-size: 12px; font-weight: 700; color: #FFFFFF;
+                            font-size: Typography.font-btn; font-weight: 700; color: #FFFFFF;
                             horizontal-alignment: center; vertical-alignment: center;
                         }
                     }
@@ -190,7 +191,7 @@ export component CalendarEventModal inherits Rectangle {
     TouchArea { clicked => { root.close_modal(); } }
 
     Rectangle {
-        width: 390px; height: 284px;
+        width: 400px; height: 316px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         border-radius: 16px;
@@ -222,11 +223,11 @@ export component CalendarEventModal inherits Rectangle {
                     alignment: space-between;
                     Text { text: "Event details"; font-size: 17px; font-weight: 700; color: #3C3328; }
                     Rectangle {
-                        width: 27px; height: 27px; border-radius: 14px;
+                        width: 30px; height: 30px; border-radius: 15px;
                         background: #F2E7D4; border-width: 1px; border-color: #D8C6AB;
                         TouchArea { clicked => { root.close_modal(); } }
                         Text {
-                            text: "x"; font-size: 12px; font-weight: 700; color: #8B7E6B;
+                            text: "x"; font-size: Typography.font-sm; font-weight: 700; color: #8B7E6B;
                             horizontal-alignment: center; vertical-alignment: center;
                         }
                     }
@@ -235,11 +236,11 @@ export component CalendarEventModal inherits Rectangle {
                 HorizontalLayout {
                     alignment: start;
                     Rectangle {
-                        height: 24px; border-radius: 12px; background: #F2E7D4;
+                        height: 26px; border-radius: 13px; background: #F2E7D4;
                         HorizontalLayout {
                             padding-left: 10px; padding-right: 10px;
                             Text {
-                                text: root.event_category; font-size: 10px; font-weight: 700;
+                                text: root.event_category; font-size: Typography.font-sm; font-weight: 700;
                                 color: #8B5B38; vertical-alignment: center;
                             }
                         }
@@ -252,38 +253,38 @@ export component CalendarEventModal inherits Rectangle {
                 }
 
                 Rectangle { height: 1px; background: #E7DAC6; }
-                Text { text: root.event_date; font-size: 12px; color: #6E5D4F; }
-                Text { text: root.event_time; font-size: 12px; font-weight: 700; color: #8B5B38; }
+                Text { text: root.event_date; font-size: Typography.font-sm; color: #6E5D4F; }
+                Text { text: root.event_time; font-size: Typography.font-sm; font-weight: 700; color: #8B5B38; }
 
                 Rectangle { vertical-stretch: 1; background: transparent; }
 
                 HorizontalLayout {
                     spacing: 8px;
                     if root.can_delete : Rectangle {
-                        height: 34px; border-radius: 8px; background: #F8E3DE;
+                        height: 38px; border-radius: 8px; background: #F8E3DE;
                         border-width: 1px; border-color: #DCB4A8;
                         TouchArea { clicked => { root.delete_event(); root.close_modal(); } }
                         HorizontalLayout {
                             padding-left: 14px; padding-right: 14px;
-                            Text { text: "Delete"; font-size: 11.5px; font-weight: 700; color: #A34C38; vertical-alignment: center; }
+                            Text { text: "Delete"; font-size: Typography.font-btn; font-weight: 700; color: #A34C38; vertical-alignment: center; }
                         }
                     }
                     Rectangle { horizontal-stretch: 1; background: transparent; }
                     if root.can_edit : Rectangle {
-                        height: 34px; border-radius: 8px; background: #F2E7D4;
+                        height: 38px; border-radius: 8px; background: #F2E7D4;
                         border-width: 1px; border-color: #D8C6AB;
                         TouchArea { clicked => { root.edit_event(); root.close_modal(); } }
                         HorizontalLayout {
                             padding-left: 16px; padding-right: 16px;
-                            Text { text: "Edit"; font-size: 11.5px; font-weight: 700; color: #6E5D4F; vertical-alignment: center; }
+                            Text { text: "Edit"; font-size: Typography.font-btn; font-weight: 700; color: #6E5D4F; vertical-alignment: center; }
                         }
                     }
                     Rectangle {
-                        height: 34px; border-radius: 8px; background: #D9784A;
+                        height: 38px; border-radius: 8px; background: #D9784A;
                         TouchArea { clicked => { root.close_modal(); } }
                         HorizontalLayout {
                             padding-left: 18px; padding-right: 18px;
-                            Text { text: "Close"; font-size: 11.5px; font-weight: 700; color: #FFFFFF; vertical-alignment: center; }
+                            Text { text: "Close"; font-size: Typography.font-btn; font-weight: 700; color: #FFFFFF; vertical-alignment: center; }
                         }
                     }
                 }
@@ -309,7 +310,7 @@ export component CalendarFeedsModal inherits Rectangle {
     TouchArea { clicked => { root.close_modal(); } }
 
     Rectangle {
-        width: 600px; height: 490px;
+        width: 600px; height: 504px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         border-radius: 16px;
@@ -342,14 +343,14 @@ export component CalendarFeedsModal inherits Rectangle {
                     VerticalLayout {
                         spacing: 2px;
                         Text { text: "Calendar Providers"; font-size: 17px; font-weight: 700; color: #3C3328; }
-                        Text { text: "Bring Canvas, Google, iCloud, or Outlook into one gentle week."; font-size: 10.5px; color: #8B7E6B; }
+                        Text { text: "Bring Canvas, Google, iCloud, or Outlook into one gentle week."; font-size: Typography.font-sm; color: #8B7E6B; }
                     }
                     Rectangle {
-                        width: 27px; height: 27px; border-radius: 14px;
+                        width: 30px; height: 30px; border-radius: 15px;
                         background: #F2E7D4; border-width: 1px; border-color: #D8C6AB;
                         TouchArea { clicked => { root.close_modal(); } }
                         Text {
-                            text: "x"; font-size: 12px; font-weight: 700; color: #8B7E6B;
+                            text: "x"; font-size: Typography.font-sm; font-weight: 700; color: #8B7E6B;
                             horizontal-alignment: center; vertical-alignment: center;
                         }
                     }
@@ -358,15 +359,15 @@ export component CalendarFeedsModal inherits Rectangle {
                 HorizontalLayout {
                     spacing: 5px;
                     for p in ["Canvas LMS", "Google Calendar", "Apple iCloud", "Outlook / M365"] : Rectangle {
-                        horizontal-stretch: 1; height: 29px; border-radius: 8px;
+                        horizontal-stretch: 1; height: 34px; border-radius: 8px;
                         background: root.provider_pick == p ? #D9784A : #F6ECD9;
                         border-width: 1px;
                         border-color: root.provider_pick == p ? #C9673A : #D8C6AB;
                         TouchArea { clicked => { root.provider_pick = p; } }
                         Text {
-                            text: p; font-size: 9.5px; font-weight: 700;
+                            text: p; font-size: Typography.font-sm; font-weight: 700;
                             color: root.provider_pick == p ? #FFFFFF : #6E5D4F;
-                            horizontal-alignment: center; vertical-alignment: center;
+                            horizontal-alignment: center; vertical-alignment: center; overflow: elide;
                         }
                     }
                 }
@@ -379,39 +380,39 @@ export component CalendarFeedsModal inherits Rectangle {
                         : root.provider_pick == "Apple iCloud"
                         ? "iCloud: on iCloud.com, share the calendar publicly and copy the webcal:// link."
                         : "Outlook: Settings -> Calendar -> Shared calendars -> publish and copy the ICS link.";
-                    font-size: 10.5px; color: #8B7E6B; wrap: word-wrap;
+                    font-size: Typography.font-sm; color: #8B7E6B; wrap: word-wrap;
                 }
 
                 HorizontalLayout {
                     spacing: 7px;
                     Rectangle {
-                        width: 138px; height: 33px; border-radius: 8px; background: #FFFDF8;
+                        width: 150px; height: 38px; border-radius: 8px; background: #FFFDF8;
                         border-width: 1px; border-color: #D8C6AB;
                         if root.label_draft == "" : Text {
                             x: 8px; height: parent.height; vertical-alignment: center;
-                            text: "Label (optional)"; font-size: 10.5px; color: #A99B87;
+                            text: "Label (optional)"; font-size: Typography.font-sm; color: #A99B87; overflow: elide;
                         }
                         TextInput {
                             x: 8px; width: parent.width - 16px; height: parent.height;
-                            vertical-alignment: center; color: #3C3328; font-size: 10.5px;
+                            vertical-alignment: center; color: #3C3328; font-size: Typography.font-sm;
                             text <=> root.label_draft;
                         }
                     }
                     Rectangle {
-                        horizontal-stretch: 1; height: 33px; border-radius: 8px; background: #FFFDF8;
+                        horizontal-stretch: 1; height: 38px; border-radius: 8px; background: #FFFDF8;
                         border-width: 1px; border-color: #D8C6AB;
                         if root.url_draft == "" : Text {
                             x: 8px; height: parent.height; vertical-alignment: center;
-                            text: "Paste an https:// or webcal:// .ics feed"; font-size: 10.5px; color: #A99B87;
+                            width: parent.width - 16px; text: "Paste https:// or webcal:// .ics link"; font-size: Typography.font-sm; color: #A99B87; overflow: elide;
                         }
                         TextInput {
                             x: 8px; width: parent.width - 16px; height: parent.height;
-                            vertical-alignment: center; color: #3C3328; font-size: 10.5px;
+                            vertical-alignment: center; color: #3C3328; font-size: Typography.font-sm;
                             text <=> root.url_draft;
                         }
                     }
                     Rectangle {
-                        width: 92px; height: 33px; border-radius: 8px; background: #D9784A;
+                        width: 104px; height: 38px; border-radius: 8px; background: #D9784A;
                         TouchArea {
                             clicked => {
                                 if (root.url_draft != "") {
@@ -422,13 +423,13 @@ export component CalendarFeedsModal inherits Rectangle {
                             }
                         }
                         Text {
-                            text: "Add & Sync"; font-size: 10.5px; font-weight: 700; color: #FFFFFF;
+                            text: "Add & Sync"; font-size: Typography.font-sm; font-weight: 700; color: #FFFFFF;
                             horizontal-alignment: center; vertical-alignment: center;
                         }
                     }
                 }
 
-                Text { text: root.sync_status; font-size: 10.5px; color: #8B5B38; }
+                Text { text: root.sync_status; font-size: Typography.font-sm; color: #8B5B38; }
 
                 Rectangle {
                     vertical-stretch: 1; border-radius: 9px; background: #FBF3E5;
@@ -439,24 +440,24 @@ export component CalendarFeedsModal inherits Rectangle {
                             width: parent.width; padding: 6px; spacing: 5px;
                             if root.feeds.length == 0 : Text {
                                 width: parent.width; text: "No providers connected yet.";
-                                font-size: 11px; color: #A99B87; horizontal-alignment: center;
+                                font-size: Typography.font-sm; color: #A99B87; horizontal-alignment: center;
                             }
                             for f in root.feeds : Rectangle {
-                                height: 43px; border-radius: 8px; background: #FFFDF8;
+                                height: 56px; border-radius: 8px; background: #FFFDF8;
                                 border-width: 1px; border-color: #E1D2BD;
                                 HorizontalLayout {
                                     padding-left: 10px; padding-right: 10px; alignment: space-between;
                                     VerticalLayout {
-                                        alignment: center; spacing: 2px;
-                                        Text { text: f.label + "  (" + f.provider + ")"; font-size: 11px; font-weight: 700; color: #3C3328; }
-                                        Text { text: "Last synced: " + f.last_synced; font-size: 9.5px; color: #8B7E6B; }
+                                        horizontal-stretch: 1; alignment: center; spacing: 2px;
+                                        Text { text: f.label + "  (" + f.provider + ")"; font-size: Typography.font-sm; font-weight: 700; color: #3C3328; overflow: elide; }
+                                        Text { text: "Last synced: " + f.last_synced; font-size: Typography.font-sm; color: #8B7E6B; overflow: elide; }
                                     }
                                     Rectangle {
-                                        width: 62px; height: 25px; y: 8px; border-radius: 6px;
+                                        width: 76px; height: 30px; y: 13px; border-radius: 7px;
                                         background: #F8E3DE; border-width: 1px; border-color: #DCB4A8;
                                         TouchArea { clicked => { root.delete_feed(f.id); } }
                                         Text {
-                                            text: "Remove"; font-size: 9.5px; font-weight: 700; color: #A34C38;
+                                            text: "Remove"; font-size: Typography.font-sm; font-weight: 700; color: #A34C38;
                                             horizontal-alignment: center; vertical-alignment: center;
                                         }
                                     }
@@ -467,11 +468,11 @@ export component CalendarFeedsModal inherits Rectangle {
                 }
 
                 Rectangle {
-                    height: 32px; border-radius: 8px; background: #F2E7D4;
+                    height: 38px; border-radius: 8px; background: #F2E7D4;
                     border-width: 1px; border-color: #D8C6AB;
                     TouchArea { clicked => { root.sync_now(); } }
                     Text {
-                        text: "Sync all feeds now"; font-size: 11px; font-weight: 700; color: #6E5D4F;
+                        text: "Sync all feeds now"; font-size: Typography.font-btn; font-weight: 700; color: #6E5D4F;
                         horizontal-alignment: center; vertical-alignment: center;
                     }
                 }

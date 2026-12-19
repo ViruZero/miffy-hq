@@ -1,5 +1,6 @@
 import { SoundscapeItem } from "types.slint";
 import { CustomizeTimerModal, FocusAudioModal } from "study_modals.slint";
+import { Typography } from "typography.slint";
 
 export component StudyView inherits Rectangle {
     in property <bool> is_night: false;
@@ -123,29 +124,29 @@ export component StudyView inherits Rectangle {
                     HorizontalLayout {
                         spacing: 10px;
                         Rectangle {
-                            width: 28px; height: 28px; y: 8px; border-radius: 14px;
+                            width: 30px; height: 30px; y: 7px; border-radius: 15px;
                             background: root.audio_playing ? #7E9C7A : #C98A5E;
                             TouchArea { clicked => { root.toggle_audio_pause(); } }
                             Text {
                                 text: root.audio_playing ? "||" : ">";
-                                font-size: 11px; font-weight: 700; color: #FFFFFF;
+                                font-size: Typography.font-sm; font-weight: 700; color: #FFFFFF;
                                 horizontal-alignment: center; vertical-alignment: center;
                             }
                         }
                         VerticalLayout {
                             alignment: center; spacing: 1px;
                             TouchArea { clicked => { root.show_audio = true; } }
-                            Text { text: "Focus Audio (In-App)"; font-size: 11px; font-weight: 700; color: #4A3A2A; }
-                            Text { text: root.audio_status; font-size: 10px; color: #9A5B32; overflow: elide; max-width: 220px; }
+                            Text { text: "Focus Audio (In-App)"; font-size: Typography.font-sm; font-weight: 700; color: #4A3A2A; }
+                            Text { text: root.audio_status; font-size: Typography.font-sm; color: #9A5B32; overflow: elide; max-width: 200px; }
                         }
                     }
 
                     Rectangle {
-                        height: 26px; y: 9px; border-radius: 13px; background: #F0DFC3; border-width: 1px; border-color: #D8C3A5;
+                        height: 28px; y: 8px; border-radius: 14px; background: #F0DFC3; border-width: 1px; border-color: #D8C3A5;
                         TouchArea { clicked => { root.show_audio = true; } }
                         HorizontalLayout {
                             padding-left: 10px; padding-right: 10px;
-                            Text { text: "Sounds"; font-size: 10px; font-weight: 700; color: #5B4636; vertical-alignment: center; }
+                            Text { text: "Sounds"; font-size: Typography.font-sm; font-weight: 700; color: #5B4636; vertical-alignment: center; }
                         }
                     }
                 }
@@ -154,24 +155,24 @@ export component StudyView inherits Rectangle {
             // The Miffy loop owns the scene. The room switcher returns only
             // when the loop is missing, so it never looks like a dead control.
             Rectangle {
-                height: 36px; y: 4px; border-radius: 10px;
+                width: 170px; height: 36px; y: 4px; border-radius: 10px;
                 background: #FFF7E8D9; border-width: 1px; border-color: #DCC7A9;
                 if root.loop_visible : HorizontalLayout {
-                    padding-left: 12px; padding-right: 12px;
-                    Text { text: "Miffy Study"; font-size: 11px; font-weight: 700; color: #5B4636; vertical-alignment: center; }
+                    alignment: center; padding-left: 12px; padding-right: 12px;
+                    Text { text: "Miffy Study"; font-size: Typography.font-sm; font-weight: 700; color: #5B4636; vertical-alignment: center; }
                 }
                 if !root.loop_visible : HorizontalLayout {
-                    padding-left: 8px; padding-right: 8px; spacing: 8px;
+                    alignment: center; padding-left: 8px; padding-right: 8px; spacing: 8px;
                     Rectangle {
                         width: 24px; height: 24px; y: 6px; border-radius: 6px; background: #EAD8BD;
                         TouchArea { clicked => { root.cycle_theme(-1); } }
-                        Text { text: "<"; font-size: 11px; font-weight: 700; color: #6B5138; horizontal-alignment: center; vertical-alignment: center; }
+                        Text { text: "<"; font-size: Typography.font-sm; font-weight: 700; color: #6B5138; horizontal-alignment: center; vertical-alignment: center; }
                     }
-                    Text { text: root.theme_name; font-size: 11px; font-weight: 700; color: #5B4636; vertical-alignment: center; }
+                    Text { text: root.theme_name; font-size: Typography.font-sm; font-weight: 700; color: #5B4636; vertical-alignment: center; }
                     Rectangle {
                         width: 24px; height: 24px; y: 6px; border-radius: 6px; background: #EAD8BD;
                         TouchArea { clicked => { root.cycle_theme(1); } }
-                        Text { text: ">"; font-size: 11px; font-weight: 700; color: #6B5138; horizontal-alignment: center; vertical-alignment: center; }
+                        Text { text: ">"; font-size: Typography.font-sm; font-weight: 700; color: #6B5138; horizontal-alignment: center; vertical-alignment: center; }
                     }
                 }
             }
@@ -188,13 +189,13 @@ export component StudyView inherits Rectangle {
                 background: #FFF8ECE0; border-width: 1px; border-color: #DECBB0;
                 VerticalLayout {
                     padding: 12px; spacing: 6px; alignment: center;
-                    Text { text: "SUBJECT"; font-size: 10px; font-weight: 700; color: #8C7358; horizontal-alignment: center; }
+                    Text { text: "SUBJECT"; font-size: Typography.font-sm; font-weight: 700; color: #8C7358; horizontal-alignment: center; }
                     Rectangle {
-                        height: 28px; border-radius: 6px; background: #F7EAD5;
+                        height: 30px; border-radius: 6px; background: #F7EAD5;
                         TextInput {
                             x: 8px; width: parent.width - 16px; height: parent.height;
                             vertical-alignment: center; horizontal-alignment: center;
-                            font-size: 13px; font-weight: 700; color: #7A4A2A;
+                            font-size: Typography.font-sm; font-weight: 700; color: #7A4A2A;
                             text <=> root.subject_draft;
                             edited => { root.set_subject(root.subject_draft); }
                             accepted => { root.set_subject(root.subject_draft); }
@@ -212,7 +213,7 @@ export component StudyView inherits Rectangle {
                 background: #FFF8ECE0; border-width: 1px; border-color: #DECBB0;
                 VerticalLayout {
                     padding: 12px; spacing: 6px; alignment: center;
-                    Text { text: card.lbl; font-size: 10px; font-weight: 700; color: #8C7358; horizontal-alignment: center; }
+                    Text { text: card.lbl; font-size: Typography.font-sm; font-weight: 700; color: #8C7358; horizontal-alignment: center; }
                     Text { text: card.val; font-size: 20px; font-weight: 700; color: card.c; horizontal-alignment: center; }
                 }
             }
@@ -240,18 +241,18 @@ export component StudyView inherits Rectangle {
                         spacing: 10px;
                         Text {
                             text: root.mode_label;
-                            font-size: 11px; font-weight: 700; color: #8C7358; horizontal-alignment: center;
+                            font-size: Typography.font-sm; font-weight: 700; color: #8C7358; horizontal-alignment: center;
                         }
                         Text {
                             text: root.time_text;
                             font-size: 46px; font-weight: 700; color: #5A4030; horizontal-alignment: center;
                         }
                         Rectangle {
-                            width: 144px; height: 26px; x: (parent.width - self.width) / 2;
-                            border-radius: 13px; background: #F4E6CF; border-width: 1px; border-color: #E0CDB0;
+                            width: 168px; height: 30px; x: (parent.width - self.width) / 2;
+                            border-radius: 15px; background: #F4E6CF; border-width: 1px; border-color: #E0CDB0;
                             Text {
                                 text: "CUSTOMIZE TIMER";
-                                font-size: 10px; font-weight: 700; color: #7A5C3E;
+                                font-size: Typography.font-sm; font-weight: 700; color: #7A5C3E;
                                 horizontal-alignment: center; vertical-alignment: center;
                             }
                         }
@@ -287,23 +288,23 @@ export component StudyView inherits Rectangle {
                         width: 123px; height: 36px; border-radius: 18px;
                         background: root.running ? #D4915B : #7E9C7A;
                         TouchArea { clicked => { root.toggle_run(); } }
-                        Text { text: root.running ? "PAUSE" : "START"; font-size: 13px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+                        Text { text: root.running ? "PAUSE" : "START"; font-size: Typography.font-sm; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
                     }
                     Rectangle {
                         width: 115px; height: 36px; border-radius: 18px; background: #B08968;
                         TouchArea { clicked => { root.reset_timer(); } }
-                        Text { text: "RESET"; font-size: 13px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+                        Text { text: "RESET"; font-size: Typography.font-sm; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
                     }
                     Rectangle {
                         width: 147px; height: 36px; border-radius: 18px; background: #C97C7C;
                         TouchArea { clicked => { root.save_session(); } }
-                        Text { text: "SAVE SESSION"; font-size: 13px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+                        Text { text: "SAVE SESSION"; font-size: Typography.font-sm; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
                     }
                     Rectangle {
                         width: 135px; height: 36px; border-radius: 18px;
                         background: #EAD8BD; border-width: 1px; border-color: #D8C3A5;
                         TouchArea { clicked => { root.show_customize = true; } }
-                        Text { text: "MODES"; font-size: 13px; font-weight: 700; color: #5B4636; horizontal-alignment: center; vertical-alignment: center; }
+                        Text { text: "MODES"; font-size: Typography.font-sm; font-weight: 700; color: #5B4636; horizontal-alignment: center; vertical-alignment: center; }
                     }
                 }
             }

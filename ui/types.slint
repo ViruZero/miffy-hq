@@ -101,6 +101,8 @@ export struct CalFeedItem {
     id: int, provider: string, label: string, url: string, last_synced: string,
 }
 
+export struct ClassItem { class_id: string, course_title: string }
+
 export struct TaskCardItem {
     id: int, title: string, list_name: string, due_label: string, is_exam: bool, completed: bool,
 }
@@ -148,3 +150,9 @@ export struct NotebookItem { id: int, title: string, selected: bool }
 export struct NbSourceItem { id: int, title: string, preview: string, enabled: bool }
 export struct NbChatItem { sender: string, text: string, is_user: bool }
 export struct NbNoteItem { id: int, title: string, has_diagram: bool, selected: bool }
+export struct GivenRow { a_label: string, a_value: string, b_label: string, b_value: string }
+export struct FormulaItem { equation: string, note: string }
+export struct CheckpointRow { index: int, symbol: string, label: string, unit: string, hint: string, answer: string, status: int, current: bool, show_hint: bool, locked: bool }
+export struct ArchetypeOption { index: int, label: string }
+export struct StepPill { index: int, title: string, active: bool }
+export struct MenuOption { index: int, label: string, group: string, active: bool }

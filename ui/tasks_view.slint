@@ -1,4 +1,5 @@
 ﻿import { ExamCardItem, TaskCardItem } from "types.slint";
+import { Typography } from "typography.slint";
 
 component TaskColumn inherits Rectangle {
     in property <string> heading;
@@ -29,8 +30,9 @@ component TaskColumn inherits Rectangle {
 
         HorizontalLayout {
             alignment: space-between;
-            Text { text: root.heading; font-size: 14px; font-weight: 700; color: root.text_main; }
-            Text { text: root.items.length; font-size: 11px; font-weight: 700; color: root.text_sub; vertical-alignment: center; }
+            vertical-stretch: 0;
+            Text { text: root.heading; font-size: 14px; font-weight: 700; color: root.text_main; vertical-alignment: center; }
+            Text { text: root.items.length; font-size: Typography.font-sm; font-weight: 700; color: root.text_sub; vertical-alignment: center; }
         }
 
         Flickable {
@@ -39,6 +41,7 @@ component TaskColumn inherits Rectangle {
             list_col := VerticalLayout {
                 width: parent.width;
                 spacing: 8px;
+                alignment: start;
 
                 for t in root.items : Rectangle {
                     border-radius: 9px;
@@ -55,34 +58,34 @@ component TaskColumn inherits Rectangle {
                             spacing: 10px;
                             // Check circle
                             Rectangle {
-                                width: 18px; height: 18px; y: 6px; border-radius: 9px;
+                                width: 20px; height: 20px; y: 4px; border-radius: 10px;
                                 background: t.completed ? #4EA87E : transparent;
                                 border-width: 1.5px; border-color: t.completed ? #4EA87E : root.text_sub;
                                 TouchArea { clicked => { root.toggle_task(t.id); } }
-                                if t.completed : Text { text: "v"; font-size: 9px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+                                if t.completed : Text { text: "v"; font-size: Typography.font-sm; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
                             }
 
                             VerticalLayout {
                                 spacing: 2px;
                                 Text {
-                                    text: "My lists > " + t.list_name + (t.is_exam ? " • EXAM" : "");
-                                    font-size: 9px; font-weight: 700;
+                                    text: t.list_name + (t.is_exam ? " • EXAM" : "");
+                                    font-size: Typography.font-sm; font-weight: 700; overflow: elide;
                                     color: t.is_exam ? #DC4453 : root.text_sub;
                                 }
                                 Text {
                                     text: t.title;
-                                    font-size: 12px; font-weight: 600;
+                                    font-size: Typography.font-sm; font-weight: 600;
                                     color: t.completed ? root.text_sub : root.text_main;
                                     wrap: word-wrap;
                                 }
-                                Text { text: t.due_label; font-size: 10px; color: root.accent; }
+                                Text { text: t.due_label; font-size: Typography.font-sm; color: root.accent; }
                             }
                         }
 
                         Rectangle {
-                            width: 22px; height: 22px; border-radius: 6px;
+                            width: 28px; height: 28px; border-radius: 7px;
                             TouchArea { clicked => { root.delete_task(t.id); } }
-                            Text { text: "x"; font-size: 10px; font-weight: 700; color: root.text_sub; horizontal-alignment: center; vertical-alignment: center; }
+                            Text { text: "x"; font-size: Typography.font-sm; font-weight: 700; color: root.text_sub; horizontal-alignment: center; vertical-alignment: center; }
                         }
                     }
                 }
@@ -91,14 +94,15 @@ component TaskColumn inherits Rectangle {
 
         // Inline + Add task box
         HorizontalLayout {
+            vertical-stretch: 0;
             spacing: 6px;
             Rectangle {
-                horizontal-stretch: 1; height: 32px; border-radius: 8px;
+                horizontal-stretch: 1; height: 36px; border-radius: 8px;
                 background: root.bg_card; border-width: 1px; border-color: root.border_col;
-                if root.draft == "" : Text { x: 9px; height: parent.height; vertical-alignment: center; text: "+ Add task"; font-size: 11px; color: root.text_sub; }
+                if root.draft == "" : Text { x: 9px; height: parent.height; vertical-alignment: center; text: "+ Add task"; font-size: Typography.font-sm; color: root.text_sub; }
                 TextInput {
                     x: 9px; width: parent.width - 18px; height: parent.height;
-                    vertical-alignment: center; font-size: 12px; color: root.text_main;
+                    vertical-alignment: center; font-size: Typography.font-sm; color: root.text_main;
                     text <=> root.draft;
                     accepted => {
                         if root.draft != "" { root.add_task(root.draft, root.bucket_id); root.draft = ""; }
@@ -106,9 +110,9 @@ component TaskColumn inherits Rectangle {
                 }
             }
             if root.draft != "" : Rectangle {
-                width: 44px; height: 32px; border-radius: 8px; background: root.accent;
+                width: 50px; height: 36px; border-radius: 8px; background: root.accent;
                 TouchArea { clicked => { root.add_task(root.draft, root.bucket_id); root.draft = ""; } }
-                Text { text: "Add"; font-size: 11px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+                Text { text: "Add"; font-size: Typography.font-sm; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
             }
         }
     }
@@ -165,18 +169,18 @@ export component TasksView inherits Rectangle {
                     { id: "next7",  lbl: "Next 7 days",  cnt: root.next7_count },
                     { id: "all",    lbl: "All my tasks", cnt: root.all_count },
                 ] : Rectangle {
-                    height: 34px; border-radius: 8px;
+                    height: 36px; border-radius: 8px;
                     background: root.active_filter == nav.id ? (root.is_night ? #243352 : #E8F0FE) : transparent;
                     TouchArea { clicked => { root.set_filter(nav.id); } }
                     HorizontalLayout {
                         padding-left: 10px; padding-right: 10px; alignment: space-between;
-                        Text { text: nav.lbl; font-size: 12px; font-weight: root.active_filter == nav.id ? 700 : 500; color: root.active_filter == nav.id ? root.accent : root.text_main; vertical-alignment: center; }
-                        Text { text: nav.cnt; font-size: 10px; font-weight: 700; color: root.text_sub; vertical-alignment: center; }
+                        Text { text: nav.lbl; font-size: Typography.font-sm; font-weight: root.active_filter == nav.id ? 700 : 500; color: root.active_filter == nav.id ? root.accent : root.text_main; vertical-alignment: center; }
+                        Text { text: nav.cnt; font-size: Typography.font-sm; font-weight: 700; color: root.text_sub; vertical-alignment: center; }
                     }
                 }
 
                 Rectangle { height: 1px; background: root.border_col; }
-                Text { text: "MY LISTS"; font-size: 10px; font-weight: 700; color: root.text_sub; }
+                Text { text: "MY LISTS"; font-size: Typography.font-sm; font-weight: 700; color: root.text_sub; }
 
                 for lst in [
                     { id: "School",   cnt: root.school_count },
@@ -184,13 +188,13 @@ export component TasksView inherits Rectangle {
                     { id: "Projects", cnt: root.projects_count },
                     { id: "Personal", cnt: root.personal_count },
                 ] : Rectangle {
-                    height: 32px; border-radius: 8px;
+                    height: 34px; border-radius: 8px;
                     background: root.active_filter == lst.id ? (root.is_night ? #243352 : #E8F0FE) : transparent;
                     TouchArea { clicked => { root.set_filter(lst.id); } }
                     HorizontalLayout {
                         padding-left: 10px; padding-right: 10px; alignment: space-between;
-                        Text { text: lst.id; font-size: 12px; font-weight: root.active_filter == lst.id ? 700 : 500; color: lst.id == "Exams" ? #DC4453 : root.text_main; vertical-alignment: center; }
-                        Text { text: lst.cnt; font-size: 10px; font-weight: 700; color: root.text_sub; vertical-alignment: center; }
+                        Text { text: lst.id; font-size: Typography.font-sm; font-weight: root.active_filter == lst.id ? 700 : 500; color: lst.id == "Exams" ? #DC4453 : root.text_main; vertical-alignment: center; }
+                        Text { text: lst.cnt; font-size: Typography.font-sm; font-weight: 700; color: root.text_sub; vertical-alignment: center; }
                     }
                 }
             }
@@ -217,14 +221,14 @@ export component TasksView inherits Rectangle {
                         HorizontalLayout {
                             spacing: 8px;
                             Text { text: "Upcoming Exam Dates"; font-size: 14px; font-weight: 700; color: #DC4453; vertical-alignment: center; }
-                            Text { text: "Auto-synced from Canvas + manual exams"; font-size: 10px; color: root.text_sub; vertical-alignment: center; }
+                            Text { text: "Auto-synced from Canvas + manual exams"; font-size: Typography.font-sm; color: root.text_sub; vertical-alignment: center; overflow: elide; }
                         }
                         Rectangle {
-                            height: 28px; border-radius: 14px; background: #DC4453;
+                            height: 32px; border-radius: 16px; background: #DC4453;
                             TouchArea { clicked => { root.show_exam_form = !root.show_exam_form; } }
                             HorizontalLayout {
                                 padding-left: 12px; padding-right: 12px;
-                                Text { text: root.show_exam_form ? "Cancel" : "+ Add Exam Date"; font-size: 11px; font-weight: 700; color: #FFFFFF; vertical-alignment: center; }
+                                Text { text: root.show_exam_form ? "Cancel" : "+ Add Exam Date"; font-size: Typography.font-sm; font-weight: 700; color: #FFFFFF; vertical-alignment: center; }
                             }
                         }
                     }
@@ -232,20 +236,20 @@ export component TasksView inherits Rectangle {
                     if root.show_exam_form : HorizontalLayout {
                         spacing: 8px;
                         Rectangle {
-                            horizontal-stretch: 2; height: 32px; border-radius: 7px; background: root.bg_stage; border-width: 1px; border-color: root.border_col;
-                            if root.exam_title == "" : Text { x: 8px; height: parent.height; vertical-alignment: center; text: "Exam name (e.g. Thermo Exam 2)"; font-size: 11px; color: root.text_sub; }
-                            TextInput { x: 8px; width: parent.width - 16px; height: parent.height; vertical-alignment: center; font-size: 11px; color: root.text_main; text <=> root.exam_title; }
+                            horizontal-stretch: 2; height: 36px; border-radius: 7px; background: root.bg_stage; border-width: 1px; border-color: root.border_col;
+                            if root.exam_title == "" : Text { x: 8px; height: parent.height; vertical-alignment: center; text: "Exam name (e.g. Thermo Exam 2)"; font-size: Typography.font-sm; color: root.text_sub; }
+                            TextInput { x: 8px; width: parent.width - 16px; height: parent.height; vertical-alignment: center; font-size: Typography.font-sm; color: root.text_main; text <=> root.exam_title; }
                         }
                         Rectangle {
-                            width: 120px; height: 32px; border-radius: 7px; background: root.bg_stage; border-width: 1px; border-color: root.border_col;
-                            TextInput { x: 8px; width: parent.width - 16px; height: parent.height; vertical-alignment: center; font-size: 11px; color: root.text_main; text <=> root.exam_date; }
+                            width: 120px; height: 36px; border-radius: 7px; background: root.bg_stage; border-width: 1px; border-color: root.border_col;
+                            TextInput { x: 8px; width: parent.width - 16px; height: parent.height; vertical-alignment: center; font-size: Typography.font-sm; color: root.text_main; text <=> root.exam_date; }
                         }
                         Rectangle {
-                            width: 130px; height: 32px; border-radius: 7px; background: root.bg_stage; border-width: 1px; border-color: root.border_col;
-                            TextInput { x: 8px; width: parent.width - 16px; height: parent.height; vertical-alignment: center; font-size: 11px; color: root.text_main; text <=> root.exam_course; }
+                            width: 130px; height: 36px; border-radius: 7px; background: root.bg_stage; border-width: 1px; border-color: root.border_col;
+                            TextInput { x: 8px; width: parent.width - 16px; height: parent.height; vertical-alignment: center; font-size: Typography.font-sm; color: root.text_main; text <=> root.exam_course; }
                         }
                         Rectangle {
-                            width: 82px; height: 32px; border-radius: 7px; background: #DC4453;
+                            width: 88px; height: 36px; border-radius: 7px; background: #DC4453;
                             TouchArea {
                                 clicked => {
                                     if root.exam_title != "" {
@@ -254,42 +258,42 @@ export component TasksView inherits Rectangle {
                                     }
                                 }
                             }
-                            Text { text: "Save"; font-size: 11px; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
+                            Text { text: "Save"; font-size: Typography.font-sm; font-weight: 700; color: #FFFFFF; horizontal-alignment: center; vertical-alignment: center; }
                         }
                     }
 
                     if root.exam_radar.length == 0 : Text {
                         text: "No exams on the radar yet — connect your Canvas feed in Calendar or click '+ Add Exam Date' when your professor announces one.";
-                        font-size: 11px; color: root.text_sub;
+                        font-size: Typography.font-sm; color: root.text_sub; wrap: word-wrap;
                     }
 
                     if root.exam_radar.length > 0 : HorizontalLayout {
                         spacing: 8px;
                         alignment: start;
                         for ex in root.exam_radar : Rectangle {
-                            width: 215px; height: 64px; border-radius: 9px;
+                            width: 200px; height: 88px; border-radius: 9px;
                             background: ex.is_urgent ? (root.is_night ? #3B1B26 : #FEE2E2) : root.bg_stage;
                             border-width: 1px; border-color: ex.is_urgent ? #DC4453 : root.border_col;
                             VerticalLayout {
-                                padding: 8px; spacing: 3px;
+                                padding: 8px; spacing: 4px;
                                 HorizontalLayout {
                                     alignment: space-between;
                                     Rectangle {
-                                        height: 18px; border-radius: 9px; background: ex.is_urgent ? #DC4453 : #E89B4C;
-                                        HorizontalLayout { padding-left: 7px; padding-right: 7px; Text { text: ex.countdown; font-size: 9px; font-weight: 700; color: #FFFFFF; vertical-alignment: center; } }
+                                        height: 24px; border-radius: 12px; background: ex.is_urgent ? #DC4453 : #E89B4C;
+                                        HorizontalLayout { padding-left: 7px; padding-right: 7px; Text { text: ex.countdown; font-size: Typography.font-sm; font-weight: 700; color: #FFFFFF; vertical-alignment: center; } }
                                     }
                                     HorizontalLayout {
                                         spacing: 6px;
-                                        Text { text: ex.date_label; font-size: 10px; font-weight: 700; color: root.text_sub; vertical-alignment: center; }
+                                        Text { text: ex.date_label; font-size: Typography.font-sm; font-weight: 700; color: root.text_sub; vertical-alignment: center; }
                                         if ex.can_delete : Rectangle {
-                                            width: 16px; height: 16px;
+                                            width: 22px; height: 22px;
                                             TouchArea { clicked => { root.delete_task(ex.id); } }
-                                            Text { text: "x"; font-size: 9px; font-weight: 700; color: root.text_sub; horizontal-alignment: center; vertical-alignment: center; }
+                                            Text { text: "x"; font-size: Typography.font-sm; font-weight: 700; color: root.text_sub; horizontal-alignment: center; vertical-alignment: center; }
                                         }
                                     }
                                 }
-                                Text { text: ex.title; font-size: 11px; font-weight: 700; color: root.text_main; overflow: elide; }
-                                Text { text: ex.course; font-size: 9px; color: root.text_sub; overflow: elide; }
+                                Text { text: ex.title; font-size: Typography.font-sm; font-weight: 700; color: root.text_main; overflow: elide; }
+                                Text { text: ex.course; font-size: Typography.font-sm; color: root.text_sub; overflow: elide; }
                             }
                         }
                     }

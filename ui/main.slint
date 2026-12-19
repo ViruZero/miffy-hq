@@ -1,4 +1,9 @@
-﻿import { BotItem, PackRow, AgentCardItem, ChatHistoryItem, ProcessItem, SoundscapeItem, CalDayCell, CalMiniDay, CalFeedItem, CalWeekDay, CalAllDayItem, CalTimedEvent, CalHourLabel, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem } from "types.slint";
+﻿import { BotItem, PackRow, AgentCardItem, ChatHistoryItem, ProcessItem, SoundscapeItem, CalDayCell, CalMiniDay, CalFeedItem, CalWeekDay, CalAllDayItem, CalTimedEvent, CalHourLabel, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem, GivenRow, FormulaItem, CheckpointRow, ArchetypeOption, StepPill, ClassItem } from "types.slint";
+import "../assets/fonts/PlusJakartaSans-Regular.ttf";
+import "../assets/fonts/PlusJakartaSans-Medium.ttf";
+import "../assets/fonts/PlusJakartaSans-SemiBold.ttf";
+import "../assets/fonts/PlusJakartaSans-Bold.ttf";
+import { Typography } from "typography.slint";
 import { TopBar } from "top_bar.slint";
 import { LeftSidebar } from "left_sidebar.slint";
 import { RoomCard } from "room_card.slint";
@@ -11,6 +16,8 @@ import { CalendarView } from "calendar_view.slint";
 import { TasksView } from "tasks_view.slint";
 import { StickyWallView } from "sticky_wall.slint";
 import { NotebookView } from "notebook_view.slint";
+import { ClassesPanel } from "classes_panel.slint";
+import { WorkbenchState } from "notebook_workbench.slint";
 import { SettingsView } from "settings_view.slint";
 import { OnboardingModal } from "onboarding_modal.slint";
 import { ConnectionsWizardModal } from "connections_wizard.slint";
@@ -18,7 +25,8 @@ import { SplashScreen } from "splash_screen.slint";
 import { WelcomeGate } from "welcome_gate.slint";
 import { UpdaterWindow } from "updater_screen.slint";
 
-export { BotItem, PackRow, AgentCardItem, ChatHistoryItem, ProcessItem, SoundscapeItem, CalDayCell, CalMiniDay, CalFeedItem, CalWeekDay, CalAllDayItem, CalTimedEvent, CalHourLabel, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem }
+export { BotItem, PackRow, AgentCardItem, ChatHistoryItem, ProcessItem, SoundscapeItem, CalDayCell, CalMiniDay, CalFeedItem, CalWeekDay, CalAllDayItem, CalTimedEvent, CalHourLabel, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem, GivenRow, FormulaItem, CheckpointRow, ArchetypeOption, StepPill, ClassItem }
+export { WorkbenchState }
 export { UpdaterWindow }
 
 export component MainWindow inherits Window {
@@ -61,6 +69,9 @@ export component MainWindow inherits Window {
     in-out property <image> splash_walk1;
     in-out property <image> splash_walk2;
     icon: root.app_icon;
+    default-font-family: "Plus Jakarta Sans";
+    // Window-wide base size so tooltips and any un-sized text render at >= 14 px.
+    default-font-size: Typography.font-sm;
     forward-focus: shortcuts;
     preferred-width: 1400px; preferred-height: 860px; min-width: 960px; min-height: 620px;
 
@@ -69,6 +80,16 @@ export component MainWindow inherits Window {
     in-out property <bool> start_at_login: false;
     in-out property <bool> pin_awake: false;
     in-out property <bool> sidebar_open: false;
+    // Collapsed 64 px rail state. It is remembered while the drawer is hidden
+    // so the rail slides out at its own width; the hamburger always reopens expanded.
+    in-out property <bool> sidebar_collapsed: false;
+    // Classes slide-out card (floats beside the sidebar over the current view).
+    in-out property <bool> classes_open: false;
+    in-out property <bool> classes_busy: false;
+    in-out property <string> classes_error: "";
+    in-out property <[ClassItem]> classes_list: [];
+    in-out property <string> school_name: "";
+    in-out property <string> school_status: "";
     in-out property <bool> server_live: false;
     in-out property <int> active_view: 0; // 0=Dash 1=Agents 2=Chat History 3=TaskMgr 4=Settings 5=Study 6=Cal 7=Tasks 8=Sticky
     in-out property <string> chat_history_query: "";
@@ -236,7 +257,7 @@ export component MainWindow inherits Window {
     callback toggle_auto_theme();
     callback toggle_startup();
     callback toggle_pin_awake();
-    callback snap_top_monitor();
+    callback snap_second_monitor();
     callback toggle_fullscreen();
     callback quit_app();
 
@@ -321,6 +342,11 @@ export component MainWindow inherits Window {
     callback tasks_delete(int);
     callback tasks_refresh();
 
+    callback classes_refresh();
+    callback classes_add_syllabus();
+    callback classes_remove_class(string);
+    callback save_school_name(string);
+
     callback sticky_select_board(int);
     callback sticky_create_board(string);
     callback sticky_set_color(int);
@@ -376,6 +402,9 @@ export component MainWindow inherits Window {
                 } else if (root.wizard_open) {
                     root.wizard_open = false;
                     EventResult.accept
+                } else if (root.classes_open) {
+                    root.classes_open = false;
+                    EventResult.accept
                 } else if (root.sidebar_open) {
                     root.sidebar_open = false;
                     EventResult.accept
@@ -425,11 +454,10 @@ export component MainWindow inherits Window {
             is_night: root.is_night; sidebar_open: root.sidebar_open; server_live: root.server_live;
             active_view: root.active_view; live_subtitle: root.live_subtitle;
             is_fullscreen: root.fullscreen_active;
-            toggle_sidebar => { root.sidebar_open = !root.sidebar_open; }
-            select_view(v) => { root.active_view = v; root.sidebar_open = false; }
+            toggle_sidebar => { if root.sidebar_open { root.sidebar_open = false; root.classes_open = false; } else { root.sidebar_open = true; root.sidebar_collapsed = false; } }
+            select_view(v) => { root.active_view = v; root.sidebar_open = false; root.classes_open = false; }
             toggle_theme => { root.toggle_theme(); }
             toggle_fullscreen => { root.toggle_fullscreen(); }
-            quit_app => { root.quit_app(); }
         }
 
         if root.active_view == 0 : VerticalLayout {
@@ -455,7 +483,7 @@ export component MainWindow inherits Window {
                         }
                         Text {
                             text: "Your cozy desktop headquarters is ready. Create your first AI companion to manage tasks, exams, calendar events, and focus sessions.";
-                            font-size: 13px; color: root.text_muted;
+                            font-size: Typography.font-sm; color: root.text_muted;
                             horizontal-alignment: center; wrap: word-wrap;
                         }
                         HorizontalLayout {
@@ -490,7 +518,7 @@ export component MainWindow inherits Window {
                                     padding-left: 20px; padding-right: 20px;
                                     Text {
                                         text: "Connect OpenClaw / Hermes / SSH";
-                                        font-size: 13px; font-weight: 700; color: root.text_primary;
+                                        font-size: Typography.font-sm; font-weight: 700; color: root.text_primary;
                                         vertical-alignment: center;
                                     }
                                 }
@@ -517,16 +545,12 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
-                if root.drawer_open : ChatDrawer {
-                    is_night: root.is_night; bot_name: root.selected_bot_name; bot_room: root.selected_bot_room;
-                    hermes_status: root.hermes_status; context_hint: root.chat_context_hint; messages: root.chat_messages;
-                    has_bot_avatar: root.selected_bot_has_avatar; bot_avatar: root.selected_bot_avatar;
-                    has_user_avatar: root.has_user_avatar; user_avatar: root.user_avatar; user_initial: root.user_initial;
-                    close_drawer => { root.drawer_open = false; } send_chat(msg) => { root.send_chat(msg); }
-                }
+                // Reserve the drawer's width so rooms dock beside it at wide sizes;
+                // the drawer floats above the dashboard so narrow windows never overflow.
+                if root.drawer_open : Rectangle { width: 404px; background: transparent; }
             }
             if root.agent_count > 0 : HorizontalLayout {
-                height: 74px; spacing: 8px;
+                height: 88px; spacing: 8px;
                 for bot[idx] in root.bots : Rectangle {
                     horizontal-stretch: 1; border-radius: 12px;
                     background: root.is_night ? #192235 : #F3E8D8;
@@ -535,35 +559,29 @@ export component MainWindow inherits Window {
                     TouchArea { mouse-cursor: pointer; clicked => { root.select_bot(idx); } }
 
                     HorizontalLayout {
-                        padding: 9px; spacing: 10px;
+                        padding: 9px; spacing: 9px;
                         Rectangle {
-                            width: 52px; height: 52px; y: 2px; border-radius: 10px;
+                            width: 46px; height: 46px; y: 2px; border-radius: 10px;
                             background: root.is_night ? #111827 : #FAF5EB;
                             border-width: 1px; border-color: root.border_col; clip: true;
                             if bot.has_avatar : Image { width: 100%; height: 100%; source: bot.avatar; image-fit: cover; }
                         }
                         VerticalLayout {
-                            horizontal-stretch: 1; alignment: center; spacing: 3px;
+                            horizontal-stretch: 1; alignment: center; spacing: 2px;
                             HorizontalLayout {
-                                alignment: space-between;
-                                Text { text: bot.name; font-size: 13px; font-weight: 700; color: root.text_primary; vertical-alignment: center; overflow: elide; }
+                                spacing: 6px;
+                                // Status dot: keeps full bot names readable at the 960px minimum width.
                                 Rectangle {
-                                    height: 18px; border-radius: 9px;
+                                    width: 10px; height: 10px; border-radius: 5px;
                                     background: bot.status == "ACTIVE" ? #5E9B6E
                                               : bot.status == "ALERT" ? #D95B5B
                                               : bot.status == "WAKING" ? #E89B4C
-                                              : (root.is_night ? #26334D : #E4D5C0);
-                                    HorizontalLayout {
-                                        padding-left: 7px; padding-right: 7px;
-                                        Text {
-                                            text: bot.status; font-size: 9px; font-weight: 700; vertical-alignment: center;
-                                            color: (bot.status == "ACTIVE" || bot.status == "ALERT" || bot.status == "WAKING") ? #FFFFFF : root.text_muted;
-                                        }
-                                    }
+                                              : (root.is_night ? #64748B : #B8A88F);
                                 }
+                                Text { text: bot.name; font-size: Typography.font-sm; font-weight: 700; color: root.text_primary; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
                             }
-                            Text { text: "Last: " + bot.last_run; font-size: 10px; color: root.text_muted; overflow: elide; }
-                            Text { text: "Next: " + bot.next_run; font-size: 10px; color: root.text_muted; overflow: elide; }
+                            Text { text: "Last: " + bot.last_run; font-size: Typography.font-sm; color: root.text_muted; overflow: elide; }
+                            Text { text: "Next: " + bot.next_run; font-size: Typography.font-sm; color: root.text_muted; overflow: elide; }
                         }
                     }
                 }
@@ -613,9 +631,10 @@ export component MainWindow inherits Window {
             user_avatar_options: root.user_avatar_options; profile_status: root.profile_status;
             ai_provider <=> root.ai_provider; ai_groq_key <=> root.ai_groq_key; ai_groq_model <=> root.ai_groq_model;
             ai_ollama_url <=> root.ai_ollama_url; ai_ollama_model <=> root.ai_ollama_model; ai_status: root.ai_status;
+            school_name <=> root.school_name; school_status <=> root.school_status;
             display_mode <=> root.display_mode; window_resolution <=> root.window_resolution;
             toggle_auto_theme => { root.toggle_auto_theme(); } toggle_startup => { root.toggle_startup(); }
-            toggle_pin_awake => { root.toggle_pin_awake(); } snap_top_monitor => { root.snap_top_monitor(); }
+            toggle_pin_awake => { root.toggle_pin_awake(); } snap_second_monitor => { root.snap_second_monitor(); }
             reload_assets => { root.reload_assets(); }
             studio_select_agent(i) => { root.studio_select_agent(i); }
             studio_set_pack(p) => { root.studio_set_pack(p); }
@@ -627,6 +646,7 @@ export component MainWindow inherits Window {
             select_user_avatar(f) => { root.select_user_avatar(f); }
             import_user_avatar => { root.import_user_avatar(); }
             save_ai_config(pr, k, gm, u, om) => { root.save_ai_config(pr, k, gm, u, om); }
+            save_school_name(n) => { root.save_school_name(n); }
             open_wizard => { root.wizard_test_msg = ""; root.wizard_open = true; }
             open_create_agent => { root.onboarding_key = root.ai_groq_key; root.onboarding_error = ""; root.onboarding_open = true; }
             replay_splash => { root.replay_splash(); }
@@ -722,23 +742,65 @@ export component MainWindow inherits Window {
         }
     }
 
+    // Chat drawer floats over the dashboard's reserved right column.
+    if root.drawer_open : ChatDrawer {
+        x: root.width - 408px; y: 80px; height: root.height - 92px;
+        is_night: root.is_night; bot_name: root.selected_bot_name; bot_room: root.selected_bot_room;
+        hermes_status: root.hermes_status; context_hint: root.chat_context_hint; messages: root.chat_messages;
+        has_bot_avatar: root.selected_bot_has_avatar; bot_avatar: root.selected_bot_avatar;
+        has_user_avatar: root.has_user_avatar; user_avatar: root.user_avatar; user_initial: root.user_initial;
+        close_drawer => { root.drawer_open = false; } send_chat(msg) => { root.send_chat(msg); }
+    }
+
+    // Clicking anywhere outside the Classes card and sidebar closes the card
+    // (this transparent layer also catches clicks on the top bar strip).
+    if root.classes_open : Rectangle {
+        x: 0px; y: 0px; width: root.width; height: root.height;
+        background: transparent;
+        TouchArea { clicked => { root.classes_open = false; } }
+    }
+
     if root.sidebar_open : Rectangle {
         x: 0px; y: 78px; width: root.width; height: root.height - 78px; background: #00000044;
-        TouchArea { clicked => { root.sidebar_open = false; } }
+        TouchArea { clicked => { root.sidebar_open = false; root.classes_open = false; } }
     }
 
     LeftSidebar {
-        x: root.sidebar_open ? 12px : -280px; y: 80px; width: 264px; height: root.height - 92px;
+        x: root.sidebar_open ? 12px : (root.sidebar_collapsed ? -80px : -280px); y: 80px;
+        width: root.sidebar_collapsed ? 64px : 264px; height: root.height - 92px;
         animate x { duration: 220ms; easing: ease-out; }
+        animate width { duration: 180ms; easing: ease-out; }
         is_night: root.is_night; active_view: root.active_view;
+        collapsed: root.sidebar_collapsed;
+        classes_open: root.classes_open;
         clock_text: root.clock_text; cpu_pill: root.cpu_pill; ram_pill: root.ram_pill; gpu_pill: root.gpu_pill;
         user_name: root.user_name; user_initial: root.user_initial;
         has_user_avatar: root.has_user_avatar; user_avatar: root.user_avatar;
         study_running: root.study_running; cal_today_count: root.cal_today_count;
         tasks_open_count: root.tasks_all_count; exams_count: root.exam_radar.length;
-        close_sidebar => { root.sidebar_open = false; }
-        select_view(v) => { root.active_view = v; root.sidebar_open = false; }
-        open_settings_tab(t) => { root.settings_tab = t; root.active_view = 4; root.sidebar_open = false; }
+        close_sidebar => { root.sidebar_open = false; root.classes_open = false; }
+        select_view(v) => { root.active_view = v; root.sidebar_open = false; root.classes_open = false; }
+        collapse_toggle => { root.sidebar_collapsed = !root.sidebar_collapsed; }
+        toggle_classes => { root.classes_open = !root.classes_open; if root.classes_open { root.sidebar_open = true; } }
+    }
+
+    // Classes slide-out card: sits beside the sidebar (expanded drawer or
+    // collapsed rail) and leaves the current workspace visible behind it.
+    ClassesPanel {
+        x: root.classes_open ? (root.sidebar_collapsed ? 88px : 288px) : (root.sidebar_collapsed ? 72px : 272px);
+        y: 80px;
+        width: 354px;
+        height: 340px;
+        visible: root.classes_open;
+        opacity: root.classes_open ? 1.0 : 0.0;
+        animate x { duration: 180ms; easing: ease-out; }
+        animate opacity { duration: 160ms; easing: ease-out; }
+        is_night: root.is_night;
+        classes: root.classes_list;
+        busy: root.classes_busy;
+        error_text: root.classes_error;
+        add_syllabus => { root.classes_add_syllabus(); }
+        remove_class(id) => { root.classes_remove_class(id); }
     }
     if root.onboarding_open : OnboardingModal {
         x: 0px; y: 0px; width: root.width; height: root.height;
