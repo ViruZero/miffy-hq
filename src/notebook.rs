@@ -13,12 +13,16 @@ use std::sync::{Arc, Mutex};
 
 pub mod beam;
 pub mod engine;
+pub mod exam;
+pub mod exam_ui;
 pub mod heat_exchanger;
 pub mod mathsheet;
 pub mod pendulum;
+pub mod prep;
 pub mod svg;
 pub mod svg_style;
 pub mod torsion;
+pub mod tutor;
 pub mod workbench;
 
 #[cfg(windows)]
@@ -497,8 +501,11 @@ fn browse_and_read_source_file() -> Option<(String, String)> {
 }
 
 pub fn wire_callbacks(ui: &MainWindow, ctrl: &Rc<RefCell<NotebookController>>, cfg: &Arc<Mutex<AppConfig>>) {
-    // Slice 1 deterministic Engineering Problem Workbench (self-contained global state).
-    workbench::wire(ui);
+    // Slice 1 deterministic Engineering Problem Workbench, extended in Slice 2
+    // with the Socratic tutor feedback panel.
+    let wb_ctrl = workbench::wire(ui, cfg.clone());
+    // Slice 2 timed Mock Exam runner, local score history and exam prep launcher.
+    exam_ui::wire(ui, ctrl.borrow().db_path.clone(), wb_ctrl);
     {
         let (w, nb) = (ui.as_weak(), ctrl.clone());
         ui.on_nb_create(move |title| {

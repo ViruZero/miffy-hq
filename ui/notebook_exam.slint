@@ -1,0 +1,84 @@
+import { ExamCourseOption, ExamProblemPill, ExamAnswerRowItem, RecentExamItem, ExamWeakTopicItem, ExamReportProblemItem } from "types.slint";
+
+// Shared state for the Notebook exam-prep launcher, timed multi-problem Mock
+// Exam runner, score history strip and post-exam score report.
+export global NotebookExamState {
+    // Setup / launcher.
+    in-out property <[ExamCourseOption]> course_rows_top: [];
+    in-out property <[ExamCourseOption]> course_rows_bottom: [];
+    in-out property <int> problem_count: 3;
+    in-out property <int> unit_mode: 0; // 0 SI, 1 US, 2 Mixed
+    in-out property <int> time_limit_minutes: 30;
+    in-out property <string> setup_summary: "";
+    in-out property <string> setup_error: "";
+    in-out property <string> setup_custom_minutes_draft: "";
+    in-out property <int> phase: 0; // 0 setup/launcher, 1 active exam, 2 score report
+
+    // Upcoming Exam Prep card.
+    in-out property <bool> prep_exists: false;
+    in-out property <string> prep_overline: "UPCOMING EXAM PREP";
+    in-out property <string> prep_title: "";
+    in-out property <string> prep_course: "";
+    in-out property <string> prep_when: "";
+    in-out property <string> prep_helper: "";
+    in-out property <string> prep_action_label: "Start Prep Exam";
+    in-out property <bool> prep_has_review: false;
+    in-out property <string> prep_review_label: "Guided Review";
+
+    // Recent Exams & Accuracy strip.
+    in-out property <bool> has_history: false;
+    in-out property <string> history_accuracy: "";
+    in-out property <string> history_helper: "";
+    in-out property <[RecentExamItem]> history_items: [];
+
+    // Active exam HUD and problem.
+    in-out property <string> timer_text: "30:00";
+    in-out property <bool> timer_low: false;
+    in-out property <[ExamProblemPill]> problem_pills: [];
+    in-out property <string> current_number_text: "Problem 1 of 3";
+    in-out property <string> exam_course_text: "";
+    in-out property <string> exam_archetype_text: "";
+    in-out property <string> exam_prompt_text: "";
+    in-out property <image> exam_setup_light;
+    in-out property <image> exam_setup_dark;
+    in-out property <[ExamAnswerRowItem]> answer_rows: [];
+    in-out property <bool> current_flagged: false;
+    in-out property <string> exam_progress_text: "";
+    in-out property <bool> can_prev: false;
+    in-out property <bool> can_next: false;
+
+    // Score report.
+    in-out property <string> report_badge_text: "Exam Complete";
+    in-out property <bool> report_auto_submitted: false;
+    in-out property <int> report_score_pct: 0;
+    in-out property <string> report_score_text: "0%";
+    in-out property <string> report_summary_text: "";
+    in-out property <string> report_time_text: "";
+    in-out property <string> report_avg_text: "";
+    in-out property <[ExamWeakTopicItem]> report_weak_topics: [];
+    in-out property <string> report_weak_helper: "";
+    in-out property <[ExamReportProblemItem]> report_problems: [];
+
+    callback exam_refresh();
+    callback exam_open_setup();
+    callback exam_toggle_course(int);
+    callback exam_set_problem_count(int);
+    callback exam_set_unit_mode(int);
+    callback exam_set_time_minutes(int);
+    callback exam_set_custom_minutes(string);
+    callback exam_start();
+    callback exam_quick_start();
+    callback start_prep_exam();
+    callback start_guided_review();
+    callback exam_pill_clicked(int);
+    callback exam_answer_changed(int, string);
+    callback exam_flag_toggle();
+    callback exam_prev();
+    callback exam_next();
+    callback exam_submit();
+    callback exam_tick();
+    callback exam_toggle_report_problem(int);
+    callback exam_review_problem(int);
+    callback exam_retake();
+    callback exam_back_to_setup();
+}

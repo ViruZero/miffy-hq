@@ -156,3 +156,9 @@ export struct CheckpointRow { index: int, symbol: string, label: string, unit: s
 export struct ArchetypeOption { index: int, label: string }
 export struct StepPill { index: int, title: string, active: bool }
 export struct MenuOption { index: int, label: string, group: string, active: bool }
+export struct ExamCourseOption { id: int, label: string, selected: bool }
+export struct ExamProblemPill { index: int, number: int, answered: bool, flagged: bool, active: bool }
+export struct ExamAnswerRowItem { index: int, symbol: string, label: string, unit: string, answer: string }
+export struct RecentExamItem { date_label: string, title: string, detail: string, score_text: string }
+export struct ExamWeakTopicItem { name: string, detail: string }
+export struct ExamReportProblemItem { index: int, title: string, course: string, archetype: string, score_text: string, status_text: string, passed: bool, expanded: bool, answer_lines: string, solution_text: string, has_missed: bool }

@@ -1,5 +1,7 @@
 import { NotebookItem, NbSourceItem, NbChatItem, NbNoteItem } from "types.slint";
 import { NotebookWorkbench } from "notebook_workbench.slint";
+import { NotebookExamState } from "notebook_exam.slint";
+import { ExamPrepStrip, ExamSetupView, ExamActiveView, ExamReportView } from "exam_runner.slint";
 import { Typography } from "typography.slint";
 
 export component NotebookView inherits Rectangle {
@@ -36,7 +38,7 @@ export component NotebookView inherits Rectangle {
     private property <string> src_body_draft: "";
     private property <string> question_draft: "";
     private property <string> prob_template: "piston"; // "piston", "beam", "incline"
-    in-out property <int> view_tab: 0; // 0 = Problem Workbench, 1 = Notebook & AI
+    in-out property <int> view_tab: 0; // 0 = Problem Workbench, 1 = Mock Exams, 2 = Notebook & AI
 
     // Legacy notebook tokens (used by the Notebook & AI tab).
     property <color> bg_panel: root.is_night ? #1A2234 : #F4ECDF;
@@ -55,12 +57,19 @@ export component NotebookView inherits Rectangle {
     property <color> wb_amber_on: root.is_night ? #141923 : #2B2620;
 
     background: transparent;
+    init => { NotebookExamState.exam_refresh(); }
 
     VerticalLayout {
         spacing: 8px;
 
-        // MODE TABS: Problem Workbench / Notebook & AI.
-        HorizontalLayout {
+        // SLICE 2: Upcoming Exam Prep launcher + Recent Exams & Accuracy strip
+        // at the top of the Notebook view (hidden during the active exam and report).
+        if NotebookExamState.phase == 0 : ExamPrepStrip {
+            is_night: root.is_night;
+        }
+
+        // MODE TABS: Problem Workbench / Mock Exams / Notebook & AI.
+        if NotebookExamState.phase == 0 : HorizontalLayout {
             height: 36px; spacing: 8px; alignment: start;
             Rectangle {
                 height: 36px; border-radius: 10px; background: root.wb_card; border-width: 1px; border-color: root.wb_border;
@@ -72,7 +81,7 @@ export component NotebookView inherits Rectangle {
                         TouchArea { mouse-cursor: pointer; clicked => { root.view_tab = 0; } }
                         HorizontalLayout {
                             padding-left: 14px; padding-right: 14px;
-                            Text { text: "Problem Workbench"; font-size: Typography.font-sm; font-weight: 800; color: root.view_tab == 0 ? root.wb_amber_on : root.wb_muted; vertical-alignment: center; }
+                            Text { text: "Problem Workbench"; font-family: Typography.font-ui; font-size: Typography.font-sm; font-weight: 800; color: root.view_tab == 0 ? root.wb_amber_on : root.wb_muted; vertical-alignment: center; }
                         }
                     }
                     Rectangle {
@@ -81,7 +90,16 @@ export component NotebookView inherits Rectangle {
                         TouchArea { mouse-cursor: pointer; clicked => { root.view_tab = 1; } }
                         HorizontalLayout {
                             padding-left: 14px; padding-right: 14px;
-                            Text { text: "Notebook & AI"; font-size: Typography.font-sm; font-weight: 800; color: root.view_tab == 1 ? root.wb_amber_on : root.wb_muted; vertical-alignment: center; }
+                            Text { text: "Mock Exams"; font-family: Typography.font-ui; font-size: Typography.font-sm; font-weight: 800; color: root.view_tab == 1 ? root.wb_amber_on : root.wb_muted; vertical-alignment: center; }
+                        }
+                    }
+                    Rectangle {
+                        height: 28px; border-radius: 7px;
+                        background: root.view_tab == 2 ? root.wb_amber : transparent;
+                        TouchArea { mouse-cursor: pointer; clicked => { root.view_tab = 2; } }
+                        HorizontalLayout {
+                            padding-left: 14px; padding-right: 14px;
+                            Text { text: "Notebook & AI"; font-family: Typography.font-ui; font-size: Typography.font-sm; font-weight: 800; color: root.view_tab == 2 ? root.wb_amber_on : root.wb_muted; vertical-alignment: center; }
                         }
                     }
                 }
@@ -89,9 +107,15 @@ export component NotebookView inherits Rectangle {
             Rectangle { horizontal-stretch: 1; background: transparent; }
         }
 
-        if root.view_tab == 0 : NotebookWorkbench { vertical-stretch: 1; is_night: root.is_night; }
+        if NotebookExamState.phase == 0 && root.view_tab == 0 : NotebookWorkbench { vertical-stretch: 1; is_night: root.is_night; }
 
-        if root.view_tab == 1 : Rectangle {
+        if NotebookExamState.phase == 0 && root.view_tab == 1 : ExamSetupView { vertical-stretch: 1; is_night: root.is_night; wide: root.width >= 1000px; }
+
+        if NotebookExamState.phase == 1 : ExamActiveView { vertical-stretch: 1; is_night: root.is_night; wide: root.width >= 1000px; }
+
+        if NotebookExamState.phase == 2 : ExamReportView { vertical-stretch: 1; is_night: root.is_night; }
+
+        if NotebookExamState.phase == 0 && root.view_tab == 2 : Rectangle {
             vertical-stretch: 1; border-radius: 12px; background: root.bg_panel; border-width: 1px; border-color: root.border_col; clip: true;
 
             VerticalLayout {

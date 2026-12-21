@@ -1,4 +1,4 @@
-﻿import { BotItem, PackRow, AgentCardItem, ChatHistoryItem, ProcessItem, SoundscapeItem, CalDayCell, CalMiniDay, CalFeedItem, CalWeekDay, CalAllDayItem, CalTimedEvent, CalHourLabel, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem, GivenRow, FormulaItem, CheckpointRow, ArchetypeOption, StepPill, ClassItem } from "types.slint";
+﻿import { BotItem, PackRow, AgentCardItem, ChatHistoryItem, ProcessItem, SoundscapeItem, CalDayCell, CalMiniDay, CalFeedItem, CalWeekDay, CalAllDayItem, CalTimedEvent, CalHourLabel, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem, GivenRow, FormulaItem, CheckpointRow, ArchetypeOption, StepPill, ClassItem, ExamCourseOption, ExamProblemPill, ExamAnswerRowItem, RecentExamItem, ExamWeakTopicItem, ExamReportProblemItem } from "types.slint";
 import "../assets/fonts/PlusJakartaSans-Regular.ttf";
 import "../assets/fonts/PlusJakartaSans-Medium.ttf";
 import "../assets/fonts/PlusJakartaSans-SemiBold.ttf";
@@ -21,6 +21,7 @@ import { StickyWallView } from "sticky_wall.slint";
 import { NotebookView } from "notebook_view.slint";
 import { ClassesPanel } from "classes_panel.slint";
 import { WorkbenchState } from "notebook_workbench.slint";
+import { NotebookExamState } from "notebook_exam.slint";
 import { SettingsView } from "settings_view.slint";
 import { OnboardingModal } from "onboarding_modal.slint";
 import { ConnectionsWizardModal } from "connections_wizard.slint";
@@ -28,8 +29,8 @@ import { SplashScreen } from "splash_screen.slint";
 import { WelcomeGate } from "welcome_gate.slint";
 import { UpdaterWindow } from "updater_screen.slint";
 
-export { BotItem, PackRow, AgentCardItem, ChatHistoryItem, ProcessItem, SoundscapeItem, CalDayCell, CalMiniDay, CalFeedItem, CalWeekDay, CalAllDayItem, CalTimedEvent, CalHourLabel, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem, GivenRow, FormulaItem, CheckpointRow, ArchetypeOption, StepPill, ClassItem }
-export { WorkbenchState }
+export { BotItem, PackRow, AgentCardItem, ChatHistoryItem, ProcessItem, SoundscapeItem, CalDayCell, CalMiniDay, CalFeedItem, CalWeekDay, CalAllDayItem, CalTimedEvent, CalHourLabel, TaskCardItem, ExamCardItem, StickyBoardItem, StickyCardItem, StickyEdgeItem, ChatMsg, PackOptionItem, UserAvatarOption, ConnectionDraft, NotebookItem, NbSourceItem, NbChatItem, NbNoteItem, GivenRow, FormulaItem, CheckpointRow, ArchetypeOption, StepPill, ClassItem, ExamCourseOption, ExamProblemPill, ExamAnswerRowItem, RecentExamItem, ExamWeakTopicItem, ExamReportProblemItem }
+export { WorkbenchState, NotebookExamState }
 export { UpdaterWindow }
 
 export component MainWindow inherits Window {
@@ -68,6 +69,7 @@ export component MainWindow inherits Window {
     in-out property <bool> nb_note_has_diagram: false;
     in-out property <image> nb_note_diagram;
     in-out property <bool> nb_show_solution: false;
+    in-out property <int> nb_view_tab: 0;
     in-out property <image> splash_idle;
     in-out property <image> splash_walk1;
     in-out property <image> splash_walk2;
@@ -733,6 +735,7 @@ export component MainWindow inherits Window {
             note_title: root.nb_note_title; note_body: root.nb_note_body;
             note_solution: root.nb_note_solution; note_has_diagram: root.nb_note_has_diagram;
             note_diagram: root.nb_note_diagram; show_solution <=> root.nb_show_solution;
+            view_tab <=> root.nb_view_tab;
             create_notebook(t) => { root.nb_create(t); }
             select_notebook(id) => { root.nb_select(id); }
             add_source(t, b) => { root.nb_add_source(t, b); }

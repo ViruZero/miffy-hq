@@ -67,6 +67,19 @@ export global WorkbenchState {
     in-out property <string> celebrate_streak_text: "";
     in-out property <bool> formula_open: false;
 
+    // Slice 2 Socratic tutor feedback panel (deterministic hint + optional Groq nudge).
+    in-out property <bool> tutor_visible: false;
+    in-out property <bool> tutor_loading: false;
+    in-out property <string> tutor_text: "";
+    in-out property <string> tutor_tag: "";
+    in-out property <bool> tutor_offline: true;
+    in-out property <string> tutor_error_class: "";
+    in-out property <bool> tutor_revealed: false;
+    in-out property <string> tutor_solution_text: "";
+    in-out property <bool> tutor_has_followup: false;
+    in-out property <string> tutor_followup_text: "";
+    in-out property <string> tutor_followup_draft: "";
+
     callback select_archetype(int);
     callback set_unit(bool);
     callback new_problem();
@@ -81,6 +94,9 @@ export global WorkbenchState {
     callback toggle_hint(int);
     callback submit_exam();
     callback celebration_finished();
+    callback tutor_ask(string);
+    callback tutor_reveal();
+    callback tutor_poll();
 }
 
 // ---------- Single slim top toolbar ----------
@@ -344,6 +360,139 @@ component WbAnswerRow inherits Rectangle {
                 padding: 8px; spacing: 2px;
                 Text { text: "HINT"; font-size: Typography.font-sm; font-weight: 800; color: root.c_amber_ink; }
                 Text { text: root.item.hint; font-family: Typography.font-body; font-size: Typography.font-body-size; line-height-factor: 1.45; color: root.c_text; wrap: word-wrap; }
+            }
+        }
+    }
+}
+
+// ---------- Socratic Tutor feedback panel inside the step feedback area ----------
+component WbTutorCard inherits Rectangle {
+    in property <bool> is_night: false;
+    property <color> c_canvas: root.is_night ? #141923 : #FBF7F0;
+    property <color> c_field: root.is_night ? #171E2C : #FFFDF8;
+    property <color> c_border: root.is_night ? #313B4F : #D9CBB6;
+    property <color> c_text: root.is_night ? #F3F4F6 : #2B2620;
+    property <color> c_muted: root.is_night ? #9BA4B5 : #6B6155;
+    property <color> c_amber: root.is_night ? #F2B035 : #C98212;
+    property <color> c_amber_ink: root.is_night ? #F2B035 : #8A5706;
+    property <color> c_amber_on: root.is_night ? #141923 : #2B2620;
+    property <color> c_amber_soft: root.is_night ? #332A19 : #FBF0DF;
+    property <color> c_green: root.is_night ? #48BB78 : #2F855A;
+
+    border-radius: 12px;
+    background: root.is_night ? #241F17 : #FDF6E8;
+    border-width: 1.5px; border-color: root.c_amber;
+    VerticalLayout {
+        padding-left: 11px; padding-right: 11px; padding-top: 9px; padding-bottom: 10px; spacing: 7px;
+
+        // Header: label, deterministic error-class badge, and status tag.
+        HorizontalLayout {
+            height: 26px; spacing: 6px;
+            Text { text: "SOCRATIC TUTOR"; font-size: Typography.font-sm; font-weight: 800; color: root.c_amber_ink; vertical-alignment: center; letter-spacing: 0.5px; }
+            if WorkbenchState.tutor_error_class != "" : Rectangle {
+                height: 24px; y: 1px; border-radius: 7px;
+                background: root.is_night ? #3A2F1B : #F6E4C3;
+                border-width: 1px; border-color: root.is_night ? #5C4826 : #E3C18B;
+                HorizontalLayout {
+                    padding-left: 7px; padding-right: 8px;
+                    Text { text: WorkbenchState.tutor_error_class; font-size: Typography.font-sm; font-weight: 800; color: root.c_amber_ink; vertical-alignment: center; }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; background: transparent; }
+            Rectangle {
+                height: 24px; y: 1px; border-radius: 12px;
+                background: WorkbenchState.tutor_loading ? root.c_amber_soft : (WorkbenchState.tutor_offline ? root.c_canvas : (root.is_night ? #1B3327 : #E9F2EC));
+                border-width: 1px;
+                border-color: WorkbenchState.tutor_loading ? root.c_amber : (WorkbenchState.tutor_offline ? root.c_border : root.c_green);
+                HorizontalLayout {
+                    padding-left: 8px; padding-right: 9px; spacing: 4px;
+                    Text {
+                        text: WorkbenchState.tutor_loading ? "Thinking…" : WorkbenchState.tutor_tag;
+                        font-size: Typography.font-sm; font-weight: 800;
+                        color: WorkbenchState.tutor_loading ? root.c_amber_ink : (WorkbenchState.tutor_offline ? root.c_muted : root.c_green);
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        if WorkbenchState.tutor_has_followup : Text {
+            text: "You asked: " + WorkbenchState.tutor_followup_text;
+            font-size: Typography.font-sm; font-weight: 700; color: root.c_muted; wrap: word-wrap;
+        }
+
+        // Socratic nudge or deterministic diagnostic explanation (Maitree, never italic).
+        Text {
+            text: WorkbenchState.tutor_text;
+            font-family: Typography.font-body; font-size: Typography.font-body-size; line-height-factor: 1.45;
+            color: root.c_text; wrap: word-wrap;
+        }
+
+        if WorkbenchState.tutor_offline && !WorkbenchState.tutor_loading : Text {
+            text: "Deterministic Rust hint. Add a Groq key in Settings → Connections for live Socratic coaching.";
+            font-family: Typography.font-body; font-size: Typography.font-sm; line-height-factor: 1.35;
+            color: root.c_muted; wrap: word-wrap;
+        }
+
+        // Revealed worked step (only after the student clicks Reveal Step).
+        if WorkbenchState.tutor_revealed : Rectangle {
+            border-radius: 9px; background: root.c_field; border-width: 1px; border-color: root.c_border;
+            VerticalLayout {
+                padding-left: 9px; padding-right: 9px; padding-top: 7px; padding-bottom: 8px; spacing: 3px;
+                Text { text: "REVEALED STEP · RUST-VERIFIED SOLUTION"; font-size: Typography.font-sm; font-weight: 800; color: root.c_amber_ink; }
+                Text {
+                    text: WorkbenchState.tutor_solution_text;
+                    font-family: Typography.font-body; font-size: Typography.font-body-size; line-height-factor: 1.45;
+                    color: root.c_text; wrap: word-wrap;
+                }
+            }
+        }
+
+        // Ask Tutor follow-up input + Reveal Step action.
+        HorizontalLayout {
+            height: 40px; spacing: 6px;
+            Rectangle {
+                horizontal-stretch: 1; height: 40px; border-radius: 9px;
+                background: root.c_field; border-width: 1.5px; border-color: root.c_border;
+                if WorkbenchState.tutor_followup_draft == "" : Text {
+                    x: 10px; height: parent.height; vertical-alignment: center;
+                    text: "Ask Tutor about this step..."; font-size: Typography.font-sm; color: root.c_muted; opacity: 0.8; overflow: elide;
+                }
+                TextInput {
+                    x: 9px; y: 1px; width: parent.width - 18px; height: parent.height - 2px;
+                    vertical-alignment: center; font-size: Typography.font-sm; font-weight: 600; color: root.c_text;
+                    text <=> WorkbenchState.tutor_followup_draft;
+                    accepted => {
+                        if (WorkbenchState.tutor_followup_draft != "") {
+                            WorkbenchState.tutor_ask(WorkbenchState.tutor_followup_draft);
+                            WorkbenchState.tutor_followup_draft = "";
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                width: 64px; height: 40px; border-radius: 9px;
+                background: root.c_amber; opacity: WorkbenchState.tutor_followup_draft == "" ? 0.55 : 1.0;
+                TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        if (WorkbenchState.tutor_followup_draft != "") {
+                            WorkbenchState.tutor_ask(WorkbenchState.tutor_followup_draft);
+                            WorkbenchState.tutor_followup_draft = "";
+                        }
+                    }
+                }
+                Text { text: "Ask"; font-size: Typography.font-sm; font-weight: 800; color: root.c_amber_on; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            Rectangle {
+                width: 112px; height: 40px; border-radius: 9px;
+                background: WorkbenchState.tutor_revealed ? root.c_canvas : root.c_amber_soft;
+                border-width: 1.5px; border-color: root.c_amber;
+                TouchArea { mouse-cursor: pointer; clicked => { WorkbenchState.tutor_reveal(); } }
+                Text {
+                    text: WorkbenchState.tutor_revealed ? "Step Revealed ✓" : "Reveal Step";
+                    font-size: Typography.font-sm; font-weight: 800; color: root.c_amber_ink; horizontal-alignment: center; vertical-alignment: center;
+                }
             }
         }
     }
@@ -692,6 +841,13 @@ export component NotebookWorkbench inherits Rectangle {
         triggered => { WorkbenchState.celebration_finished(); }
     }
 
+    // Polls the background Groq Socratic-tutor worker while a reply is pending.
+    Timer {
+        interval: 150ms;
+        running: WorkbenchState.tutor_loading;
+        triggered => { WorkbenchState.tutor_poll(); }
+    }
+
     VerticalLayout {
         padding: 10px; spacing: 6px;
 
@@ -729,6 +885,9 @@ export component NotebookWorkbench inherits Rectangle {
                             button_label: WorkbenchState.banner_button;
                             is_night: root.is_night;
                         }
+                        // Socratic feedback sits at the top of the answers column so a
+                        // missed checkpoint is immediately visible without scrolling.
+                        if WorkbenchState.tutor_visible : WbTutorCard { is_night: root.is_night; }
                         WbAnswersCard { is_night: root.is_night; claim_focus => { keys.focus(); } }
                     }
                 }
@@ -739,6 +898,9 @@ export component NotebookWorkbench inherits Rectangle {
                 content-height: stacked_col.preferred-height + 4px;
                 stacked_col := VerticalLayout {
                     x: 0px; y: 0px; width: parent.width; spacing: 8px; alignment: start;
+                    // On narrow layouts the Socratic feedback card is first so it stays
+                    // above the fold when a practice check triggers a diagnosis.
+                    if WorkbenchState.tutor_visible : WbTutorCard { is_night: root.is_night; }
                     WbProblemCard { is_night: root.is_night; }
                     if WorkbenchState.show_walkthrough : WbWalkthroughCard { is_night: root.is_night; claim_focus => { keys.focus(); } }
                     if !WorkbenchState.show_walkthrough : WbDiagramCard { is_night: root.is_night; diagram_h: 286px; }

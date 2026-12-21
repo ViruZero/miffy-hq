@@ -52,49 +52,54 @@ component SidebarItem inherits Rectangle {
     animate border-color { duration: 120ms; easing: ease-out; }
 
     HorizontalLayout {
-        padding-left: 10px; padding-right: 10px; spacing: 8px;
-        alignment: start;
+        x: 0px; y: 0px; width: 100%; height: 100%;
+        padding-left: 10px; padding-right: 10px; spacing: 9px;
+        alignment: stretch;
+        cross-axis-alignment: center;
 
-        HorizontalLayout {
-            horizontal-stretch: 1;
-            spacing: 9px;
-            alignment: start;
-
-            Rectangle {
-                width: 26px; height: 26px;
-                y: (parent.height - self.height) / 2;
-                background: transparent;
-                TwoToneGlyph {
-                    base_path: root.base_path; base_fill_path: root.base_fill_path;
-                    line_path: root.line_path; fill_path: root.fill_path;
-                    base_color: root.colors.icon; accent_color: root.colors.accent_icon;
-                }
+        Rectangle {
+            width: 26px; height: 26px;
+            background: transparent;
+            TwoToneGlyph {
+                base_path: root.base_path; base_fill_path: root.base_fill_path;
+                line_path: root.line_path; fill_path: root.fill_path;
+                base_color: root.colors.icon; accent_color: root.colors.accent_icon;
             }
-            VerticalLayout {
-                horizontal-stretch: 1;
-                alignment: center; spacing: 2px;
-                Text {
-                    text: root.label;
-                    font-family: Typography.font-ui;
-                    font-size: root.subtitle == "" ? Typography.font-sm : Typography.sidebar-title-size;
-                    font-weight: 600;
-                    line-height-factor: 1.12;
-                    color: root.active ? root.colors.text_active : root.colors.text_idle;
-                    overflow: elide;
-                }
-                if root.subtitle != "" : Text {
-                    text: root.subtitle;
-                    font-family: Typography.font-body;
-                    font-size: Typography.sidebar-desc-size;
-                    font-weight: 400;
-                    line-height-factor: 1.15;
-                    color: root.colors.text_sub; overflow: elide;
-                }
+        }
+        // Fixed-height text block: 18px title + 16px compact subtitle
+        // zone = 34px, centered in the 46px row for even top/bottom room.
+        // Maitree's tall ascender metric adds blank space above Latin glyphs,
+        // so start the subtitle text box at y: 14px in the block. This tightens
+        // the title-to-subtitle gap; the 26px natural line box extends past the
+        // block, but its glyphs and descenders stay within the 34px block and
+        // are never clipped.
+        Rectangle {
+            horizontal-stretch: 1;
+            height: root.subtitle == "" ? 18px : 34px;
+            background: transparent;
+            Text {
+                x: 0px; y: 0px; width: parent.width;
+                text: root.label;
+                font-family: Typography.font-ui;
+                font-size: root.subtitle == "" ? Typography.font-sm : Typography.sidebar-title-size;
+                font-weight: 600;
+                line-height-factor: 1.12;
+                color: root.active ? root.colors.text_active : root.colors.text_idle;
+                overflow: elide;
+            }
+            if root.subtitle != "" : Text {
+                x: 0px; y: 14px; width: parent.width;
+                text: root.subtitle;
+                font-family: Typography.font-body;
+                font-size: Typography.sidebar-desc-size;
+                font-weight: 400;
+                line-height-factor: 1.15;
+                color: root.colors.text_sub; overflow: elide;
             }
         }
 
         if root.badge != "" : Rectangle {
-            height: 24px; y: (parent.height - self.height) / 2; border-radius: 12px;
+            height: 24px; border-radius: 12px;
             background: root.badge_urgent ? root.colors.badge_urgent : root.colors.badge_bg;
             HorizontalLayout {
                 padding-left: 8px; padding-right: 8px;

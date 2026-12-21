@@ -8,6 +8,9 @@
 //! translates between the engine, the session state, and the `WorkbenchState` global.
 
 use super::engine::{self, CheckSession, GeneratedProblem, ProblemGenerator, UnitSystem};
+use super::tutor::{self, TutorContext, TutorReply, TutorTrigger};
+use crate::config::AppConfig;
+use std::sync::{Arc, Mutex};
 #[cfg(test)]
 use crate::GivenRow;
 #[cfg(test)]
@@ -135,10 +138,31 @@ pub struct WorkbenchController {
     rows: Option<Rc<VecModel<CheckpointRow>>>,
     pills: Option<Rc<VecModel<StepPill>>>,
     images: Option<ProblemImages>,
+    // ---- Slice 2 Socratic tutor state ----
+    cfg: Arc<Mutex<AppConfig>>,
+    tutor_req: u64,
+    tutor_ctx: Option<TutorContext>,
+    tutor_visible: bool,
+    tutor_loading: bool,
+    tutor_text: String,
+    tutor_tag: String,
+    tutor_offline: bool,
+    tutor_error_label: String,
+    tutor_revealed: bool,
+    tutor_solution_text: String,
+    tutor_has_followup: bool,
+    tutor_followup_text: String,
+    tutor_pending: Option<(u64, std::sync::mpsc::Receiver<TutorReply>)>,
+    tutor_pending_question: Option<String>,
 }
 
 impl WorkbenchController {
+    #[cfg(test)]
     pub fn new() -> Self {
+        Self::with_config(Arc::new(Mutex::new(AppConfig::default())))
+    }
+
+    pub fn with_config(cfg: Arc<Mutex<AppConfig>>) -> Self {
         let generators = engine::generators();
         let seed = START_SEED;
         let generator_idx = 0;
@@ -169,6 +193,21 @@ impl WorkbenchController {
             rows: None,
             pills: None,
             images: None,
+            cfg,
+            tutor_req: 0,
+            tutor_ctx: None,
+            tutor_visible: false,
+            tutor_loading: false,
+            tutor_text: String::new(),
+            tutor_tag: String::new(),
+            tutor_offline: true,
+            tutor_error_label: String::new(),
+            tutor_revealed: false,
+            tutor_solution_text: String::new(),
+            tutor_has_followup: false,
+            tutor_followup_text: String::new(),
+            tutor_pending: None,
+            tutor_pending_question: None,
         }
     }
 
@@ -253,6 +292,225 @@ impl WorkbenchController {
         self.callout_text.clear();
         self.callout_step = 0;
         self.active_step = 0;
+        self.reset_tutor();
+    }
+
+    /// Clear the Socratic feedback panel and invalidate any in-flight reply.
+    fn reset_tutor(&mut self) {
+        self.tutor_req = self.tutor_req.wrapping_add(1);
+        self.tutor_ctx = None;
+        self.tutor_visible = false;
+        self.tutor_loading = false;
+        self.tutor_text.clear();
+        self.tutor_tag.clear();
+        self.tutor_offline = true;
+        self.tutor_error_label.clear();
+        self.tutor_revealed = false;
+        self.tutor_solution_text.clear();
+        self.tutor_has_followup = false;
+        self.tutor_followup_text.clear();
+        self.tutor_pending = None;
+        self.tutor_pending_question = None;
+    }
+
+    fn solution_text_for(ctx: &TutorContext) -> String {
+        format!(
+            "Step {} — {}\n{}\nEquation: {}\n\nCheckpoint: {} ({}) · verified target {} {}\nHint: {}",
+            ctx.step_number,
+            ctx.step_heading,
+            ctx.step_explanation,
+            ctx.step_formula,
+            ctx.checkpoint_label,
+            ctx.checkpoint_symbol,
+            tutor::format_expected_value(ctx.expected_value),
+            ctx.unit,
+            ctx.checkpoint_hint
+        )
+    }
+
+    fn apply_tutor_reply(&mut self, reply: TutorReply, follow_up_question: Option<String>) {
+        self.tutor_loading = false;
+        self.tutor_offline = reply.offline;
+        self.tutor_tag = reply.tag.to_string();
+        self.tutor_text = reply.text;
+        self.tutor_error_label = reply.error_class.label().to_string();
+        if let Some(q) = follow_up_question {
+            self.tutor_has_followup = true;
+            self.tutor_followup_text = q;
+        }
+    }
+
+    /// Show the Socratic feedback panel for one checkpoint. Uses the instant
+    /// deterministic hint while Groq is pending, and skips the worker entirely
+    /// when Groq is unconfigured (offline hint is already final).
+    fn trigger_tutor(&mut self, ui: &MainWindow, index: usize, trigger: TutorTrigger) {
+        let answer = self
+            .session
+            .answers
+            .get(index)
+            .cloned()
+            .unwrap_or_default();
+        let Some(ctx) = tutor::build_context(&self.problem, index, &answer, trigger) else {
+            return;
+        };
+        self.tutor_ctx = Some(ctx.clone());
+        self.tutor_visible = true;
+        self.tutor_revealed = false;
+        self.tutor_solution_text = Self::solution_text_for(&ctx);
+        self.tutor_has_followup = false;
+        self.tutor_followup_text.clear();
+        self.tutor_error_label = ctx.error_class.label().to_string();
+        self.request_tutor(ui, ctx, None);
+    }
+
+    fn request_tutor(&mut self, ui: &MainWindow, ctx: TutorContext, question: Option<String>) {
+        self.tutor_req = self.tutor_req.wrapping_add(1);
+        let req_id = self.tutor_req;
+        self.tutor_loading = true;
+        self.tutor_tag = "Thinking…".to_string();
+        self.tutor_offline = true;
+        if question.is_none() {
+            // Instant structured hint is visible immediately while Groq thinks.
+            self.tutor_text = tutor::deterministic_hint(&ctx);
+        }
+        let cfg = self
+            .cfg
+            .lock()
+            .map(|c| c.clone())
+            .unwrap_or_default();
+        if !tutor::groq_available(&cfg) {
+            let reply = tutor::offline_reply(&ctx, question.as_deref());
+            self.apply_tutor_reply(reply, question);
+            return;
+        }
+        let revealed = self.tutor_revealed;
+        let (tx, rx) = std::sync::mpsc::channel::<TutorReply>();
+        self.tutor_pending = Some((req_id, rx));
+        self.tutor_pending_question = question.clone();
+        let weak = ui.as_weak();
+        std::thread::spawn(move || {
+            let reply = tutor::coaching_reply(&cfg, &ctx, revealed, question.as_deref());
+            let _ = tx.send(reply);
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(u) = weak.upgrade() {
+                    u.global::<WorkbenchState>().invoke_tutor_poll();
+                }
+            });
+        });
+    }
+
+    pub fn tutor_ask(&mut self, ui: &MainWindow, question: &str) {
+        let q = question.trim().to_string();
+        if q.is_empty() || !self.tutor_visible {
+            return;
+        }
+        let Some(ctx) = self.tutor_ctx.clone() else {
+            return;
+        };
+        self.request_tutor(ui, ctx, Some(q));
+        self.apply(ui);
+    }
+
+    pub fn tutor_reveal(&mut self, ui: &MainWindow) {
+        if self.tutor_visible && self.tutor_ctx.is_some() {
+            self.tutor_revealed = true;
+            self.apply(ui);
+        }
+    }
+
+    /// Called by the Slint timer / event-loop wakeup while Groq is pending.
+    pub fn tutor_poll(&mut self, ui: &MainWindow) {
+        let Some((id, rx)) = self.tutor_pending.take() else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(reply) => {
+                if id == self.tutor_req && self.tutor_visible {
+                    let q = self.tutor_pending_question.take();
+                    self.apply_tutor_reply(reply, q);
+                    self.apply(ui);
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                self.tutor_pending = Some((id, rx));
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                if id == self.tutor_req && self.tutor_visible {
+                    let q = self.tutor_pending_question.take();
+                    if let Some(ctx) = self.tutor_ctx.clone() {
+                        let reply = tutor::offline_reply(&ctx, q.as_deref());
+                        self.apply_tutor_reply(reply, q);
+                    } else {
+                        self.tutor_loading = false;
+                        self.tutor_tag = "Offline Hint".to_string();
+                        self.tutor_offline = true;
+                    }
+                    self.apply(ui);
+                }
+            }
+        }
+    }
+
+    /// Open an exam-report problem in the Workbench: prefill the student's
+    /// answers, unlock the worked solution at the first missed step, and open
+    /// Socratic review grounded in the deterministic Rust context.
+    pub fn open_exam_review(
+        &mut self,
+        ui: &MainWindow,
+        problem: GeneratedProblem,
+        answers: &[String],
+        missed: &[usize],
+    ) {
+        let generator_idx = self
+            .generators
+            .iter()
+            .position(|g| g.archetype_id() == problem.archetype_id)
+            .unwrap_or(0);
+        self.generator_idx = generator_idx;
+        self.seed = problem.seed;
+        self.use_us = problem.unit_system == "US";
+        self.problem = problem;
+        self.mode = 0;
+        self.reset_round();
+        for (i, ans) in answers.iter().enumerate() {
+            if i >= self.problem.checkpoints.len() {
+                break;
+            }
+            self.session.set_answer(i, ans);
+            if !missed.contains(&i) {
+                self.session.solved[i] = true;
+                self.session.attempts[i] = 1;
+            }
+        }
+        for &i in missed {
+            if i < self.problem.checkpoints.len() {
+                let ans = self.session.answers.get(i).cloned().unwrap_or_default();
+                let _ = self.session.check(i, &self.problem, &ans);
+            }
+        }
+        self.help_open = true;
+        let first_missed = missed.first().copied();
+        if let Some(i) = first_missed {
+            self.active_step = self.problem.step_for_checkpoint(i).unwrap_or(0);
+            self.trigger_tutor(ui, i, TutorTrigger::ExamReview);
+        }
+        self.apply(ui);
+    }
+
+    /// Guided Review from the exam-prep card: load the most-missed archetype in
+    /// practice mode with the worked walkthrough and checkpoint hint open.
+    pub fn start_guided_review(&mut self, ui: &MainWindow, generator_idx: usize) {
+        if generator_idx >= self.generators.len() {
+            return;
+        }
+        self.generator_idx = generator_idx;
+        self.seed = self.seed.wrapping_add(1);
+        self.mode = 0;
+        self.regenerate();
+        self.help_open = true;
+        self.active_step = 0;
+        self.trigger_tutor(ui, 0, TutorTrigger::HintRequest);
+        self.apply(ui);
     }
 
     fn regenerate(&mut self) {
@@ -462,14 +720,16 @@ impl WorkbenchController {
         self.solved_total += after - before;
     }
 
-    fn state_check_all(&mut self) {
+    /// Grade all filled rows. Returns the first wrong checkpoint, if any.
+    fn state_check_all(&mut self) -> Option<usize> {
         if self.mode != 0 {
-            return;
+            return None;
         }
         let before = self.session.solved_count();
-        self.session.check_all(&self.problem);
+        let statuses = self.session.check_all(&self.problem);
         let after = self.session.solved_count();
         self.solved_total += after - before;
+        statuses.iter().position(|s| *s == 2)
     }
 
     /// Grade the mock exam. Returns true when the celebration should start.
@@ -695,6 +955,18 @@ impl WorkbenchController {
         state.set_celebrate_title(format!("Nailed it! {}/{} checkpoints exact", correct, total).into());
         state.set_celebrate_sub("Every answer is within tolerance. Steps stay hidden — great work!".into());
         state.set_celebrate_streak_text(format!("Exam Streak: {} (+1)", self.exam_streak).into());
+
+        // Slice 2 Socratic tutor feedback panel.
+        state.set_tutor_visible(self.tutor_visible);
+        state.set_tutor_loading(self.tutor_loading);
+        state.set_tutor_text(self.tutor_text.as_str().into());
+        state.set_tutor_tag(self.tutor_tag.as_str().into());
+        state.set_tutor_offline(self.tutor_offline);
+        state.set_tutor_error_class(self.tutor_error_label.as_str().into());
+        state.set_tutor_revealed(self.tutor_revealed);
+        state.set_tutor_solution_text(self.tutor_solution_text.as_str().into());
+        state.set_tutor_has_followup(self.tutor_has_followup);
+        state.set_tutor_followup_text(self.tutor_followup_text.as_str().into());
     }
 
     // ---------- UI-facing handlers (mutate state, then publish) ----------
@@ -741,20 +1013,56 @@ impl WorkbenchController {
         }
     }
 
-    pub fn toggle_hint(&mut self, index: i32) {
+    pub fn toggle_hint(&mut self, ui: &MainWindow, index: i32) {
         self.state_toggle_hint(index);
-        if index >= 0 {
-            self.sync_row(index as usize);
+        if index < 0 {
+            return;
+        }
+        let i = index as usize;
+        self.sync_row(i);
+        // Opening a hint is a practice hint request (or a missed-checkpoint
+        // review hint in locked exam results): run deterministic diagnosis and
+        // show the Socratic panel immediately.
+        if self.show_hint.get(i).copied().unwrap_or(false) && i < self.problem.checkpoints.len() {
+            let trigger = if self.mode == 1 {
+                TutorTrigger::MissedCheckpoint
+            } else {
+                TutorTrigger::HintRequest
+            };
+            self.trigger_tutor(ui, i, trigger);
+            self.apply(ui);
         }
     }
 
     pub fn check_all(&mut self, ui: &MainWindow) {
-        self.state_check_all();
+        let first_wrong = self.state_check_all();
+        match first_wrong {
+            Some(i) => self.trigger_tutor(ui, i, TutorTrigger::MissedCheckpoint),
+            None => {
+                if self.mode == 0 {
+                    self.reset_tutor();
+                }
+            }
+        }
         self.apply(ui);
     }
 
     pub fn submit_exam(&mut self, ui: &MainWindow) {
         let celebrate = self.state_submit_exam();
+        if celebrate {
+            self.reset_tutor();
+        } else if self.remediation {
+            if let Some(i) = self
+                .problem
+                .checkpoints
+                .iter()
+                .enumerate()
+                .find(|(i, _)| self.session.status(*i) == 2)
+                .map(|(i, _)| i)
+            {
+                self.trigger_tutor(ui, i, TutorTrigger::MockExamMiss);
+            }
+        }
         self.apply(ui);
         if celebrate {
             // Kick the Slint `animate` from phase 0 to 1 on the next event-loop turn.
@@ -778,9 +1086,11 @@ impl WorkbenchController {
     }
 }
 
-/// Register the workbench callbacks and publish the initial problem.
-pub fn wire(ui: &MainWindow) {
-    let ctrl = Rc::new(RefCell::new(WorkbenchController::new()));
+/// Register the workbench callbacks and publish the initial problem. Returns
+/// the shared controller so the exam runner can open Socratic reviews and
+/// Guided Review sessions in the same Workbench instance.
+pub fn wire(ui: &MainWindow, cfg: Arc<Mutex<AppConfig>>) -> Rc<RefCell<WorkbenchController>> {
+    let ctrl = Rc::new(RefCell::new(WorkbenchController::with_config(cfg)));
     ctrl.borrow_mut().apply(ui);
 
     let state = ui.global::<WorkbenchState>();
@@ -871,9 +1181,35 @@ pub fn wire(ui: &MainWindow) {
         });
     }
     {
-        let c = ctrl.clone();
+        let (w, c) = (ui.as_weak(), ctrl.clone());
         state.on_toggle_hint(move |idx| {
-            c.borrow_mut().toggle_hint(idx);
+            if let Some(u) = w.upgrade() {
+                c.borrow_mut().toggle_hint(&u, idx);
+            }
+        });
+    }
+    {
+        let (w, c) = (ui.as_weak(), ctrl.clone());
+        state.on_tutor_ask(move |q| {
+            if let Some(u) = w.upgrade() {
+                c.borrow_mut().tutor_ask(&u, q.as_str());
+            }
+        });
+    }
+    {
+        let (w, c) = (ui.as_weak(), ctrl.clone());
+        state.on_tutor_reveal(move || {
+            if let Some(u) = w.upgrade() {
+                c.borrow_mut().tutor_reveal(&u);
+            }
+        });
+    }
+    {
+        let (w, c) = (ui.as_weak(), ctrl.clone());
+        state.on_tutor_poll(move || {
+            if let Some(u) = w.upgrade() {
+                c.borrow_mut().tutor_poll(&u);
+            }
         });
     }
     {
@@ -892,6 +1228,7 @@ pub fn wire(ui: &MainWindow) {
             }
         });
     }
+    ctrl
 }
 
 #[cfg(test)]
